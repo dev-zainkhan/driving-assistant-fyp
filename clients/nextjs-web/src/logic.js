@@ -7,6 +7,35 @@ export function slotShowsVideo(position, warning) {
 export function groupOfCode(code) {
   if (code.startsWith("PERSON_")) return "people";
   if (code.startsWith("VEHICLE_")) return "vehicles";
+  if (code === "RED_LIGHT" || code === "YELLOW_LIGHT") return "traffic_lights";
+  if (code === "STOP_SIGN" || code === "ROAD_SIGN") return "traffic_signs";
+  if (code === "POTHOLE") return "potholes";
+  if (code === "SPEED_BREAKER") return "speed_breakers";
+  return null;
+}
+
+/**
+ * Banner for the front view (slides 26-28) from its warning: a red light (red banner) or a
+ * stop sign (blue banner). Null when there is nothing to show.
+ */
+export function roadInfoBanner(front) {
+  const codes = front?.codes ?? [];
+  if (codes.includes("RED_LIGHT")) return { kind: "red", title: "Red light · Stop", text: "Wait for green" };
+  if (codes.includes("YELLOW_LIGHT")) return { kind: "red", title: "Yellow light", text: "Slow down" };
+  if (!codes.length) return null;
+  const distance = /(\d+) m$/.exec(front.text ?? "");
+  if (codes.includes("ROAD_SIGN")) {
+    // Slide 28: a sign and a speed breaker together in one blue banner.
+    const extra = codes.includes("SPEED_BREAKER") ? "Speed breaker ahead" : "Road sign";
+    return { kind: "blue", title: front.text, text: extra };
+  }
+  if (codes.includes("SPEED_BREAKER")) {
+    return { kind: "blue", title: "Speed breaker", text: distance ? `${distance[1]} m ahead` : "Ahead" };
+  }
+  if (codes.includes("STOP_SIGN")) {
+    const m = /(\d+) m$/.exec(front.text ?? "");
+    return { kind: "blue", title: "Stop sign", text: m ? `${m[1]} m ahead` : "Ahead" };
+  }
   return null;
 }
 
@@ -14,6 +43,9 @@ export function groupOfCode(code) {
 export function spokenText(warning) {
   return warning.text.replace(/ on (left|right)$/, " on the $1").replace(/(\d+) m$/, "$1 metres");
 }
+
+/** Road information is spoken once when it appears even if it is not orange (it is rare). */
+const ALWAYS_SPOKEN = new Set(["STOP_SIGN", "ROAD_SIGN", "SPEED_BREAKER", "POTHOLE", "YELLOW_LIGHT"]);
 
 export function newVoiceState() {
   return { active: {}, lastByCode: {}, lastSpokenAt: -Infinity };
@@ -34,7 +66,7 @@ export function nextAnnouncement(state, warnings, settings, nowMs, busy = false)
   const candidates = [];
   for (const [pos, w] of Object.entries(warnings)) {
     const before = state.active[pos] ?? new Set();
-    const now = new Set(w.level === "danger" ? w.codes : []);
+    const now = new Set(w.level === "danger" ? w.codes : w.codes.filter((c) => ALWAYS_SPOKEN.has(c)));
     state.active[pos] = now;
     const fresh = [...now].filter((c) => !before.has(c));
     const wanted = fresh.filter((c) => {

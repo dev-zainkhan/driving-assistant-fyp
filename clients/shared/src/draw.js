@@ -7,6 +7,43 @@ export const LEVEL_COLORS = {
 
 export const LEVEL_WIDTH = { none: 2, caution: 3, danger: 4, info: 3 };
 
+/** Box colour of a traffic light: the colour it shows. */
+export const LIGHT_COLORS = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
+
+/** Colour of an object's box: traffic lights by their lit colour, everything else by level. */
+export function boxColor(o) {
+  if (o.cls === "traffic light" && o.state && LIGHT_COLORS[o.state]) return LIGHT_COLORS[o.state];
+  if (o.cls === "stop sign" || o.cls === "road sign" || o.cls === "sign board") return LEVEL_COLORS.info;
+  return LEVEL_COLORS[o.level] ?? LEVEL_COLORS.none;
+}
+
+/**
+ * Draw the road area from the road model (a light green shape with a green edge), through
+ * the same cover crop as the picture so it lines up on any slot size.
+ */
+export function drawRoad(ctx, polygons, crop, srcW, srcH, dstW, dstH, scale = 1) {
+  if (!polygons?.length) return;
+  const kx = dstW / crop.sw;
+  const ky = dstH / crop.sh;
+  ctx.save();
+  ctx.beginPath();
+  for (const poly of polygons) {
+    poly.forEach(([x, y], i) => {
+      const px = (x * srcW - crop.sx) * kx;
+      const py = (y * srcH - crop.sy) * ky;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+  }
+  ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
+  ctx.fill("evenodd");
+  ctx.lineWidth = 2 * scale;
+  ctx.strokeStyle = "rgba(34, 197, 94, 0.85)";
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
  * Source rectangle to draw so the image covers the destination (object-fit: cover).
  * focusY (0..1): which height of the picture to keep in the middle when the top and bottom
@@ -86,17 +123,22 @@ export function drawZone(
 }
 
 export function labelFor(o) {
-  const name = o.cls.charAt(0).toUpperCase() + o.cls.slice(1);
+  if (o.cls === "sign board" && o.text) return o.text;
+  if (o.cls === "road sign" && o.label) return o.label;
+  const base = o.cls === "traffic light" && o.state ? `${o.state} light` : o.cls;
+  const name = base.charAt(0).toUpperCase() + base.slice(1);
   return o.distance_m == null ? name : `${name} ${Math.round(o.distance_m)} m`;
 }
 
 /** Which group of the Detection & alerts screen an object belongs to. */
 export function groupOf(cls) {
-  return cls === "person"
-    ? "people"
-    : ["car", "bus", "truck", "motorcycle", "bicycle"].includes(cls)
-      ? "vehicles"
-      : cls;
+  if (cls === "person") return "people";
+  if (["car", "bus", "truck", "motorcycle", "bicycle"].includes(cls)) return "vehicles";
+  if (cls === "traffic light") return "traffic_lights";
+  if (cls === "stop sign" || cls === "road sign") return "traffic_signs";
+  if (cls === "pothole") return "potholes";
+  if (cls === "speed breaker") return "speed_breakers";
+  return cls;
 }
 
 /**
@@ -113,7 +155,7 @@ export function drawObjects(ctx, objects, crop, srcW, srcH, dstW, dstH, opts = {
   for (const o of sorted) {
     const [x1, y1, x2, y2] = mapBox(o.box, crop, srcW, srcH, dstW, dstH);
     if (x2 < 0 || y2 < 0 || x1 > dstW || y1 > dstH) continue;
-    const color = LEVEL_COLORS[o.level];
+    const color = boxColor(o);
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = LEVEL_WIDTH[o.level] * scale;
@@ -129,7 +171,8 @@ export function drawObjects(ctx, objects, crop, srcW, srcH, dstW, dstH, opts = {
     ctx.restore();
     const isWarning = o.level === "danger" || o.level === "caution";
     const show =
-      typeof labels === "function" ? labels(o) : labels === "all" || (labels === "warnings" && isWarning);
+      o.cls === "sign board" ||
+      (typeof labels === "function" ? labels(o) : labels === "all" || (labels === "warnings" && isWarning));
     if (show) {
       const text = labelFor(o);
       ctx.save();

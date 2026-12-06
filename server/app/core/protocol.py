@@ -15,11 +15,21 @@ MSG_FRAME = 1
 POSITIONS = ("front", "left", "right", "back")
 POSITION_INDEX = {p: i for i, p in enumerate(POSITIONS)}
 
-# Classes reported to clients in phase 1.
-CLASSES = ("person", "car", "bus", "truck", "motorcycle", "bicycle")
+# Classes reported to clients (phase 1: people and vehicles; phase 3 part 1: traffic lights
+# and stop signs, which the COCO model already knows).
+CLASSES = ("person", "car", "bus", "truck", "motorcycle", "bicycle", "traffic light", "stop sign",
+           "road sign", "pothole", "speed breaker")  # the last three come from our own model
 # COCO ids for the classes above.
-COCO_IDS = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "truck": 7}
+COCO_IDS = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "truck": 7, "traffic light": 9, "stop sign": 11}
 VEHICLE_CLASSES = frozenset({"car", "bus", "truck", "motorcycle", "bicycle"})
+# Which row of "Detection & alerts" (object_settings) a class belongs to.
+CLASS_GROUP = {"person": "people", "traffic light": "traffic_lights", "stop sign": "traffic_signs",
+               "road sign": "traffic_signs", "pothole": "potholes", "speed breaker": "speed_breakers"}
+LIGHT_STATES = ("red", "yellow", "green")
+
+
+def group_of(cls: str) -> str:
+    return "vehicles" if cls in VEHICLE_CLASSES else CLASS_GROUP.get(cls, "people")
 
 WARNING_CODES = {
     "PERSON_AHEAD": "Person ahead",
@@ -30,6 +40,12 @@ WARNING_CODES = {
     "VEHICLE_RIGHT": "Car on right",
     "PERSON_BEHIND": "Person behind",
     "VEHICLE_BEHIND": "Car behind",
+    "RED_LIGHT": "Red light, stop",
+    "YELLOW_LIGHT": "Yellow light",
+    "STOP_SIGN": "Stop sign ahead",
+    "ROAD_SIGN": "Road sign (text = what the sign says, e.g. Speed limit 40)",
+    "POTHOLE": "Pothole ahead",
+    "SPEED_BREAKER": "Speed breaker ahead",
 }
 
 # Camera -> server frame header: version u8, msg_type u8, seq u32, capture_ts f64, reserved u16

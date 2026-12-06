@@ -1,0 +1,172 @@
+// Message formats from docs/protocol.md (protocol v1). Same rules as clients/shared/src/protocol.js.
+import 'dart:convert';
+import 'dart:typed_data';
+
+const int protocolVersion = 1;
+const int msgFrame = 1;
+const int viewerHeaderSize = 24;
+
+/// Camera positions, in the order used by the binary header (index 0..3).
+const List<String> positions = ['front', 'left', 'right', 'back'];
+
+const Map<String, String> badges = {'front': 'F', 'left': 'L', 'right': 'R', 'back': 'B'};
+const Map<String, String> cameraNames = {'front': 'Front', 'left': 'Left', 'right': 'Right', 'back': 'Back'};
+
+class ProtocolError implements Exception {
+  ProtocolError(this.message);
+  final String message;
+  @override
+  String toString() => 'ProtocolError: $message';
+}
+
+/// One picture forwarded by the server (the phone's own JPEG).
+class ViewerFrame {
+  ViewerFrame(this.camera, this.seq, this.captureTsMs, this.serverTsMs, this.jpeg);
+  final String camera;
+  final int seq;
+  final double captureTsMs;
+  final double serverTsMs;
+  final Uint8List jpeg;
+}
+
+/// Parse the 24-byte viewer header + JPEG (little-endian).
+ViewerFrame parseViewerFrame(Uint8List data) {
+  if (data.length < viewerHeaderSize) throw ProtocolError('frame shorter than header');
+  final bd = ByteData.sublistView(data);
+  if (bd.getUint8(0) != protocolVersion || bd.getUint8(1) != msgFrame) {
+    throw ProtocolError('bad viewer frame header');
+  }
+  final idx = bd.getUint8(2);
+  if (idx >= positions.length) throw ProtocolError('bad camera index $idx');
+  return ViewerFrame(
+    positions[idx],
+    bd.getUint32(4, Endian.little),
+    bd.getFloat64(8, Endian.little),
+    bd.getFloat64(16, Endian.little),
+    Uint8List.sublistView(data, viewerHeaderSize),
+  );
+}
+
+/// A JSON text message from the server, or null if it is not one.
+Map<String, dynamic>? parseServerMessage(String text) {
+  try {
+    final m = jsonDecode(text);
+    if (m is Map<String, dynamic> && m['type'] is String) return m;
+  } catch (_) {}
+  return null;
+}
+
+/// One detected object of an `overlay` message. Box is [x1, y1, x2, y2] in 0..1.
+class DetectedObject {
+  DetectedObject({required this.cls, required this.box, required this.level, this.distanceM, this.state, this.label, this.text});
+  final String cls;
+  final List<double> box;
+  final String level; // none | caution | danger | info
+  final double? distanceM;
+  final String? state; // traffic light colour: red | yellow | green
+  final String? label; // road sign name, e.g. "Speed limit 40"
+  final String? text; // sign board text read by OCR
+
+  static DetectedObject fromJson(Map<String, dynamic> j) => DetectedObject(
+        cls: j['cls'] as String? ?? '',
+        box: (j['box'] as List).map((v) => (v as num).toDouble()).toList(),
+        level: j['level'] as String? ?? 'none',
+        distanceM: (j['distance_m'] as num?)?.toDouble(),
+        state: j['state'] as String?,
+        label: j['label'] as String?,
+        text: j['text'] as String?,
+      );
+}
+
+/// Text drawn on a box: sign boards and road signs always, others only in the night view.
+String labelFor(DetectedObject o) {
+  if (o.cls == 'sign board' && o.text != null) return o.text!;
+  if (o.cls == 'road sign' && o.label != null) return o.label!;
+  final base = o.cls == 'traffic light' && o.state != null ? '${o.state} light' : o.cls;
+  final name = base.isEmpty ? base : base[0].toUpperCase() + base.substring(1);
+  return o.distanceM == null ? name : '$name ${o.distanceM!.round()} m';
+}
+
+/// A sign board read by OCR (message `board`).
+class BoardMessage {
+  BoardMessage(this.text, this.lang);
+  final String text;
+  final String lang; // en | ur
+  static BoardMessage fromJson(Map<String, dynamic> m) => BoardMessage(m['text'] as String? ?? '', m['lang'] as String? ?? 'en');
+}
+
+/// Banner on the front view (slides 26-28), the same rules as roadInfoBanner() in the React app.
+class InfoBanner {
+  const InfoBanner(this.kind, this.title, this.text);
+  final String kind; // red | blue
+  final String title;
+  final String text;
+}
+
+InfoBanner? roadInfoBanner(CameraWarning? front) {
+  final codes = front?.codes ?? const <String>[];
+  if (codes.contains('RED_LIGHT')) return const InfoBanner('red', 'Red light · Stop', 'Wait for green');
+  if (codes.contains('YELLOW_LIGHT')) return const InfoBanner('red', 'Yellow light', 'Slow down');
+  if (codes.isEmpty) return null;
+  final m = RegExp(r'(\d+) m$').firstMatch(front!.text);
+  if (codes.contains('ROAD_SIGN')) {
+    return InfoBanner('blue', front.text, codes.contains('SPEED_BREAKER') ? 'Speed breaker ahead' : 'Road sign');
+  }
+  if (codes.contains('SPEED_BREAKER')) return InfoBanner('blue', 'Speed breaker', m != null ? '${m[1]} m ahead' : 'Ahead');
+  if (codes.contains('STOP_SIGN')) return InfoBanner('blue', 'Stop sign', m != null ? '${m[1]} m ahead' : 'Ahead');
+  return null;
+}
+
+class CameraOverlay {
+  CameraOverlay(this.camera, this.objects, [this.road = const []]);
+  final String camera;
+  final List<DetectedObject> objects;
+  final List<List<List<double>>> road; // road area polygons from the road model, [[x, y], ...] in 0..1
+
+  static CameraOverlay fromJson(Map<String, dynamic> m) => CameraOverlay(
+        m['camera'] as String,
+        ((m['objects'] as List?) ?? const [])
+            .map((o) => DetectedObject.fromJson(o as Map<String, dynamic>))
+            .toList(),
+        [
+          for (final poly in (m['road'] as List?) ?? const [])
+            [for (final p in poly as List) [for (final v in p as List) (v as num).toDouble()]],
+        ],
+      );
+}
+
+/// The warning of one camera (from `warning_state`).
+class CameraWarning {
+  const CameraWarning({this.level = 'none', this.codes = const [], this.text = ''});
+  final String level; // none | caution | danger
+  final List<String> codes;
+  final String text;
+
+  bool get isActive => level == 'caution' || level == 'danger';
+
+  static CameraWarning fromJson(Map<String, dynamic> j) => CameraWarning(
+        level: j['level'] as String? ?? 'none',
+        codes: ((j['codes'] as List?) ?? const []).cast<String>(),
+        text: j['text'] as String? ?? '',
+      );
+}
+
+/// Front always shows video; the other slots only while their camera warns (FR-V3).
+bool slotShowsVideo(String position, CameraWarning w) => position == 'front' || w.isActive;
+
+/// "Left camera not found" / "Left and back cameras not found".
+String missingText(List<String> missing) {
+  final names = missing.map((p) => cameraNames[p]!).toList();
+  if (names.isEmpty) return 'All cameras found';
+  if (names.length == 1) return '${names[0]} camera not found';
+  final lower = [for (var i = 0; i < names.length; i++) i == 0 ? names[i] : names[i].toLowerCase()];
+  return '${lower.sublist(0, lower.length - 1).join(', ')} and ${lower.last} cameras not found';
+}
+
+/// Height of the picture to keep in view when a slot cuts off top and bottom (from Lane setup).
+double roadFocus(Map<String, dynamic>? settings, String position) {
+  final poly = (((settings?['zones'] as Map?)?['${position}_vehicles'] as Map?)?['polygon']) as List?;
+  if (poly == null || poly.length != 4) return 0.5;
+  final horizon = ((poly[3] as List)[1] as num).toDouble();
+  return (horizon + 1) / 2;
+}

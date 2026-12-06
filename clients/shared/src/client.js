@@ -160,6 +160,9 @@ export class DrivingAssistantClient {
         this.settings = m.settings;
         this.emit("settings", m);
         break;
+      case "board":
+        this.emit("board", m);
+        break;
     }
     this.emit("message", m);
   }

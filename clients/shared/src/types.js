@@ -21,13 +21,21 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * One detected object in an `overlay` message.
  * @typedef {object} OverlayObject
  * @property {number} track_id   stable id while the object stays in view
- * @property {string} cls        "person", "car", "bus", ...
+ * @property {string} cls        "person", "car", "bus", ..., "traffic light", "stop sign", "road sign", "pothole", "speed breaker", "sign board"
  * @property {number} conf       0..1
  * @property {Box} box
  * @property {boolean} predicted true when the box was moved forward between detections
  * @property {"left" | "center" | "right"} zone
  * @property {number | null} distance_m  rough distance, null when the box is too small
  * @property {Level} level
+ * @property {"red" | "yellow" | "green" | null} [state]  traffic lights only: the lit colour
+ * @property {string} [text]  sign boards only (cls "sign board"): the words read by OCR
+ * @property {string | null} [label]  road signs only (cls "road sign"): what it says, e.g. "Speed limit 40"
+ */
+
+/**
+ * Road area found by the road model (front and back cameras): polygons of [x, y] points, 0..1.
+ * @typedef {[number, number][][]} RoadPolygons
  */
 
 /**
@@ -121,14 +129,17 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * @typedef {{type: "welcome", protocol: number, server_version: string,
  *   cameras: {position: Position, status: CameraStatus}[], settings: Settings}} WelcomeMsg
  * @typedef {{type: "overlay", camera: Position, seq: number, det_seq: number | null,
- *   objects: OverlayObject[], warning: WarningInfo}} OverlayMsg
+ *   objects: OverlayObject[], warning: WarningInfo, road?: RoadPolygons | null}} OverlayMsg
+ *   road: the drivable road area (front/back) when the road model has a fresh result, else null
  * @typedef {{type: "warning_state", ts: number, cameras: Record<Position, CameraWarning>}} WarningStateMsg
  * @typedef {{type: "camera_status", position: Position, status: CameraStatus}} CameraStatusMsg
  * @typedef {{type: "stats", cameras: Record<Position, CameraStats>, gpu: string, detector?: string}} StatsMsg
  * @typedef {{type: "incident", id: number, camera: Position | null, codes: string[], ts: number}} IncidentMsg
  * @typedef {{type: "settings", settings: Settings}} SettingsMsg
+ * @typedef {{type: "board", camera: Position, text: string, lang: "en" | "ur", box: Box, conf: number,
+ *   ts: number}} BoardMsg  a sign board read by OCR (English or Urdu), sent once per new board
  * @typedef {{type: "error", code: string, message: string}} ErrorMsg
- * @typedef {WelcomeMsg | OverlayMsg | WarningStateMsg | CameraStatusMsg | StatsMsg | IncidentMsg | SettingsMsg | ErrorMsg} ServerMessage
+ * @typedef {WelcomeMsg | OverlayMsg | WarningStateMsg | CameraStatusMsg | StatsMsg | IncidentMsg | SettingsMsg | BoardMsg | ErrorMsg} ServerMessage
  */
 
 /**

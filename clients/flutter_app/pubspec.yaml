@@ -1,0 +1,25 @@
+name: driving_assistant
+description: Flutter dashboard for the Driving Assistant FYP (same server and protocol as React and Next.js).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  web_socket_channel: ^3.0.1
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  flutter_tts: ^4.2.0
+  video_player: ^2.9.2
+  wakelock_plus: ^1.2.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

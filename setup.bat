@@ -30,6 +30,12 @@ where nvidia-smi >nul 2>nul && (set TORCH_INDEX=https://download.pytorch.org/whl
 
 echo [3/4] Installing server packages
 %PY% -m pip install -r server\requirements.txt --quiet || exit /b 1
+REM Sign board reading (English + Urdu): easyocr without its own OpenCV copy, then its models (~300 MB).
+%PY% -m pip install easyocr==1.7.2 --no-deps --quiet || exit /b 1
+if not exist "server\weights\easyocr\arabic.pth" (
+  echo      Downloading the sign board reading models ^(about 300 MB^)
+  %PY% server\tools\download_ocr_models.py || echo [WARNING] OCR models not downloaded; sign boards will not be read.
+)
 
 echo [4/4] Installing dashboard packages
 pushd clients

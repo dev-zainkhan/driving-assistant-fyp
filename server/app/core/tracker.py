@@ -18,13 +18,11 @@ from dataclasses import dataclass, field
 
 from app.core.detector import Detection
 from app.core.distance import estimate_distance_m
-from app.core.protocol import VEHICLE_CLASSES
+from app.core.protocol import group_of  # noqa: F401  (re-exported for older imports)
 from app.core.smoother import Box, Smoother
 from app.models.schemas import Settings
 
 
-def group_of(cls: str) -> str:
-    return "vehicles" if cls in VEHICLE_CLASSES else "people"
 
 
 def iou(a: Box, b: Box) -> float:
@@ -50,6 +48,8 @@ class Track:
     last_cycle: int = 0
     distance_m: float | None = None
     dist_hist: deque = field(default_factory=lambda: deque(maxlen=64))  # (t, distance)
+    state: str | None = None  # traffic lights: "red" | "yellow" | "green" (None if unknown)
+    label: str | None = None  # road signs: what the sign says
 
     @property
     def group(self) -> str:
@@ -90,11 +90,16 @@ class CameraTracker:
     def _apply(self, tr: Track, d: Detection, t: float, frame_w: int, frame_h: int) -> None:
         s = self.settings
         tr.cls, tr.conf, tr.box = d.cls, d.conf, d.box
+        tr.state = getattr(d, "state", None)
+        tr.label = getattr(d, "label", None)
         tr.hits = tr.hits + 1 if tr.last_cycle == self._cycle - 1 else 1
         tr.last_cycle = self._cycle
         tr.last_det_t = t
         self.smoother.update(tr.track_id, d.box, t)
-        tr.distance_m = estimate_distance_m(d.box, d.cls, frame_w, frame_h, s.hfov_deg, s.real_heights_m, s.min_box_height_px)
+        given = getattr(d, "distance_m", None)  # flat things: measured from the ground, see road_objects.py
+        tr.distance_m = given if given is not None else estimate_distance_m(
+            d.box, d.cls, frame_w, frame_h, s.hfov_deg, s.real_heights_m, s.min_box_height_px
+        )
         if tr.distance_m is not None:
             tr.dist_hist.append((t, tr.distance_m))
 

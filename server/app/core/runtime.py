@@ -21,7 +21,7 @@ from app.core.frame_store import FrameStore, StoredFrame
 from app.core.protocol import POSITIONS
 from app.core.stats import CameraStats
 from app.core.tracker import CameraTracker
-from app.core.warnings import WarningEngine, on_road
+from app.core.warnings import ROAD_INFO_GROUPS, WarningEngine, auto_road, on_road
 from app.models.schemas import Settings
 
 log = logging.getLogger("da.runtime")
@@ -53,6 +53,12 @@ class CameraPipeline:
         self.engine = WarningEngine(position, settings)
         self.levels: dict[int, str] = {}
         self.det_seq: int | None = None
+        self.road = None  # latest RoadMask from the road model (front/back only)
+
+    def set_road(self, mask) -> None:
+        with self.lock:
+            self.road = mask
+            self.engine.road = mask
 
     def reset(self) -> bool:
         """Forget tracks and warnings (camera went away or was replaced). Returns True if a
@@ -61,6 +67,7 @@ class CameraPipeline:
             self.tracker.reset()
             self.levels.clear()
             self.det_seq = None
+            self.road = None
             was_warning = self.engine.state.level != "none"
             self.engine = WarningEngine(self.engine.camera, self.engine.settings)
             return was_warning
@@ -85,6 +92,12 @@ class Runtime:
         self.detector_factory = detector_factory or default_detector_factory
         self.detector = None
         self.detector_error = False
+        self.road_segmenter = None  # app.core.road.RoadSegmenter, loaded by the inference thread
+        self.road_factory: Callable[[str], Any] | None = None  # tests can replace the road model
+        self.board_reader = None  # app.core.ocr.BoardReader (own thread), started by the inference thread
+        self.ocr_factory: Callable[[], Any] | None = None  # tests can replace EasyOCR
+        self.board = None  # latest confirmed sign board (front camera)
+        self._announced_board = None  # (text, time) last sent to the apps
         self.infer_heartbeat = 0.0  # time.monotonic() of the inference loop's last round
         self.infer_errors = 0
         self.frame_store = FrameStore()
@@ -121,6 +134,8 @@ class Runtime:
         if self._infer:
             self._infer.stop()
             self._infer.join(timeout=3)
+        if self.board_reader:
+            self.board_reader.stop()
         if self._stats_task:
             self._stats_task.cancel()
         log.info("runtime stopped")
@@ -240,20 +255,27 @@ class Runtime:
                 # Never drop the camera because of a bad track: send the picture without boxes.
                 log.exception("overlay for %s failed; sending the frame without boxes", position)
                 overlay = {"type": "overlay", "camera": position, "seq": seq, "det_seq": None, "objects": [],
-                           "warning": {"level": "none", "codes": [], "text": ""}}
+                           "warning": {"level": "none", "codes": [], "text": ""}, "road": None}
             self.broadcaster.publish_frame(position, frame, overlay)
 
     def overlay(self, position: str, seq: int, T: float) -> dict:
         pl = self.pipelines[position]
         objects = []
+        now = time.time()
         with pl.lock:
             tr = pl.tracker
             s = self.settings
+            road = auto_road(s, position, pl.road, now)
             for t in tr.tracks.values():
                 box = tr.smoother.predict(t.track_id, T) or t.box
                 # Show only confident objects on the road: no boxes on buildings, fences or
-                # things far off to the side (they never warn anyway).
-                if t.conf < s.conf or not on_road(s, position, box):
+                # things far off to the side (they never warn anyway). Vehicles on the front
+                # and back cameras use the road model's area when it has a fresh result.
+                vehicle_road = road if t.group == "vehicles" else None
+                if t.conf < s.conf or (t.group in ROAD_INFO_GROUPS and t.conf < s.road_info_min_conf):
+                    continue
+                # Traffic lights and signs stand above or beside the road: no road check.
+                if t.group not in ROAD_INFO_GROUPS and not on_road(s, position, box, vehicle_road, now):
                     continue
                 objects.append(
                     {
@@ -265,12 +287,21 @@ class Runtime:
                         "zone": zone_name(box),
                         "distance_m": round(t.distance_m, 1) if t.distance_m is not None else None,
                         "level": pl.levels.get(t.track_id, "none"),
+                        "state": t.state,  # traffic lights: red / yellow / green, else null
+                        "label": t.label,  # road signs: what the sign says, else null
                     }
                 )
             st = pl.engine.state
             warning = {"level": st.level, "codes": list(st.codes), "text": st.text}
             det_seq = pl.det_seq
-        return {"type": "overlay", "camera": position, "seq": seq, "det_seq": det_seq, "objects": objects, "warning": warning}
+            road_polys = road.polygons if road is not None else None
+        b = self.board
+        if position == "front" and b is not None and now - b.t <= s.board_show_s:
+            objects.append({"track_id": -1, "cls": "sign board", "conf": b.conf, "box": list(b.box),
+                            "predicted": False, "zone": zone_name(b.box), "distance_m": None, "level": "info",
+                            "state": None, "text": b.text})
+        return {"type": "overlay", "camera": position, "seq": seq, "det_seq": det_seq, "objects": objects,
+                "warning": warning, "road": road_polys}
 
     # ---------------- detection path (inference thread) ----------------
     def process_detections(self, position: str, frame: StoredFrame, dets, w: int, h: int, infer_ms: float) -> None:
@@ -287,6 +318,21 @@ class Runtime:
         st.infer_ms.add(infer_ms)
         if changed:
             self._notify_warning_change()
+
+    def set_board(self, board) -> None:
+        """Called from the OCR thread with a confirmed reading. New boards are announced."""
+        from app.core.ocr import same_text
+
+        self.board = board
+        last = self._announced_board
+        s = self.settings
+        if last is not None and board.t - last[1] < s.board_repeat_s and same_text(board.text, last[0], s.ocr_same_ratio):
+            return
+        self._announced_board = (board.text, board.t)
+        msg = {"type": "board", "camera": "front", "text": board.text, "lang": board.lang,
+               "box": list(board.box), "conf": board.conf, "ts": int(board.t * 1000)}
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self.broadcaster.publish_json, msg)
 
     def tick_warnings(self) -> None:
         now = time.time()

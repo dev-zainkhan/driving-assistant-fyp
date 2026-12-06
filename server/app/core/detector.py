@@ -21,6 +21,9 @@ class Detection:
     cls: str
     conf: float
     box: tuple[float, float, float, float]  # normalised x1, y1, x2, y2
+    state: str | None = None  # traffic lights: colour found by app.core.lights
+    label: str | None = None  # road signs: what the sign says, e.g. "Speed limit 40"
+    distance_m: float | None = None  # set for flat things (potholes, speed breakers)
 
 
 def wanted_classes(settings: Settings) -> list[str]:
@@ -31,6 +34,12 @@ def wanted_classes(settings: Settings) -> list[str]:
         out.append("car")
         if settings.include_other_vehicles:
             out += ["bus", "truck", "motorcycle", "bicycle"]
+    lights = settings.alerts.get("traffic_lights")
+    if lights is not None and lights.detect:
+        out.append("traffic light")
+    signs = settings.alerts.get("traffic_signs")
+    if signs is not None and signs.detect:
+        out.append("stop sign")
     return out
 
 
@@ -88,3 +97,47 @@ class Detector:
                     dets.append(Detection(name, float(p), (float(x1), float(y1), float(x2), float(y2))))
             out.append(dets)
         return out
+
+    # ---------------- our own model: potholes, speed breakers, road signs ----------------
+    def load_extra(self) -> bool:
+        """Load server/weights/road_objects.pt if it has been trained. False if it is missing."""
+        from app.config import WEIGHTS_DIR
+        from ultralytics import YOLO
+
+        path = WEIGHTS_DIR / EXTRA_WEIGHTS
+        if not path.exists():
+            self.extra = None
+            return False
+        self.extra = YOLO(str(path))
+        log.info("loaded our road objects model (%d classes)", len(self.extra.names))
+        return True
+
+    def predict_extra(self, images: list[np.ndarray]) -> list[list[Detection]]:
+        """Potholes, speed breakers and road signs from our own model, as our classes."""
+        from app.core.protocol import group_of
+        from app.core.road_objects import map_class
+
+        if getattr(self, "extra", None) is None or not images:
+            return [[] for _ in images]
+        s = self.settings
+        results = self.extra.predict(images, imgsz=s.imgsz, conf=min(s.conf, s.track_low_conf), iou=s.iou,
+                                     device=self.device, half=False, verbose=False)
+        out: list[list[Detection]] = []
+        for r in results:
+            dets: list[Detection] = []
+            b = r.boxes
+            if b is not None and len(b):
+                for (x1, y1, x2, y2), c, p in zip(b.xyxyn.cpu().numpy(), b.cls.cpu().numpy().astype(int), b.conf.cpu().numpy()):
+                    mapped = map_class(str(r.names[int(c)]))
+                    if mapped is None:
+                        continue
+                    cls, label = mapped
+                    alert = s.alerts.get(group_of(cls))
+                    if alert is not None and not alert.detect:
+                        continue
+                    dets.append(Detection(cls, float(p), (float(x1), float(y1), float(x2), float(y2)), label=label))
+            out.append(dets)
+        return out
+
+
+EXTRA_WEIGHTS = "road_objects.pt"

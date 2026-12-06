@@ -63,7 +63,7 @@ describe("labels", () => {
     const { groupOf } = await import("../src/draw");
     expect(groupOf("person")).toBe("people");
     expect(groupOf("bus")).toBe("vehicles");
-    expect(groupOf("pothole")).toBe("pothole");
+    expect(groupOf("pothole")).toBe("potholes");
   });
   it("builds incident file URLs", () => {
     const c = new DrivingAssistantClient({ baseUrl: "h:8000" });

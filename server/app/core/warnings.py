@@ -30,7 +30,33 @@ SIDE_CAMERAS = frozenset({"left", "right"})
 CLOSING_CAMERAS = frozenset({"front", "back"})
 
 
-def warning_text(camera: str, cls: str, distance_m: float | None) -> str:
+# Front camera only: traffic lights, signs, potholes and speed breakers (phase 3).
+ROAD_INFO_GROUPS = frozenset({"traffic_lights", "traffic_signs", "potholes", "speed_breakers"})
+FLAT_GROUPS = frozenset({"potholes", "speed_breakers"})  # lie on the road
+
+
+def code_for(camera: str, tr: Track) -> str:
+    if tr.group == "traffic_lights":
+        return "RED_LIGHT" if tr.state == "red" else "YELLOW_LIGHT"
+    if tr.group == "traffic_signs":
+        return "STOP_SIGN" if tr.cls == "stop sign" else "ROAD_SIGN"
+    if tr.group == "potholes":
+        return "POTHOLE"
+    if tr.group == "speed_breakers":
+        return "SPEED_BREAKER"
+    return CODES[(camera, tr.group)]
+
+
+def warning_text(camera: str, cls: str, distance_m: float | None, state: str | None = None, label: str | None = None) -> str:
+    if cls == "road sign":
+        return label or "Road sign"
+    if cls in ("pothole", "speed breaker"):
+        name = cls.capitalize()
+        return f"{name}, {round(distance_m)} m" if distance_m is not None else f"{name} ahead"
+    if cls == "traffic light":
+        return "Red light, stop" if state == "red" else "Yellow light"
+    if cls == "stop sign":
+        return f"Stop sign, {round(distance_m)} m" if distance_m is not None else "Stop sign ahead"
     name = cls.capitalize()
     if camera == "front":
         base = f"{name} ahead"
@@ -116,8 +142,30 @@ def road_polygon(settings: Settings, camera: str) -> list[tuple[float, float]] |
     return [(cb - wb, by), (cb + wb, by), (ct + wt, top), (ct - wt, top)]
 
 
-def on_road(settings: Settings, camera: str, box) -> bool:
-    """Is the object on the road (shown), or off to the side / up in buildings (hidden)?"""
+def auto_road(settings: Settings, camera: str, road, now: float):
+    """The road model's mask for this camera if it should be used now, else None."""
+    if not settings.road_auto or camera not in CLOSING_CAMERAS or road is None:
+        return None
+    if not road.fresh(now, settings.road_max_age_s):
+        return None
+    # Sun glare, night or a truck filling the view: the model finds almost no road. Then it
+    # cannot judge, so the Lane setup area is used instead of hiding every vehicle.
+    return road if road.area >= settings.road_min_found else None
+
+
+def on_auto_road(settings: Settings, road, box) -> bool:
+    x, y = bottom_centre(box)
+    return road.contains(x, y, settings.road_check_side, settings.road_check_below)
+
+
+def on_road(settings: Settings, camera: str, box, road=None, now: float = 0.0) -> bool:
+    """Is the object on the road (shown), or off to the side / up in buildings (hidden)?
+
+    `road` is the road model's RoadMask for this camera (front/back). When it is fresh it
+    decides; otherwise the Lane setup area is used."""
+    mask = auto_road(settings, camera, road, now)
+    if mask is not None:
+        return on_auto_road(settings, mask, box)
     if camera in SIDE_CAMERAS:
         return in_zone(settings, camera, "vehicles", box)  # side cameras: lower part of the picture
     poly = road_polygon(settings, camera)
@@ -183,13 +231,20 @@ class WarningEngine:
         self.state = CameraWarning()
         self._active: dict[str, _Active] = {}
         self._levels: dict[int, str] = {}  # last level of each track
+        self.road = None  # latest RoadMask from the road model (front/back), set by the runtime
 
     def object_level(self, tr: Track, now: float) -> str:
         s = self.settings
         alert = s.alerts.get(tr.group)
         if alert is None or tr.hits < s.confirm_detections or tr.distance_m is None:
             return "none"
-        if not in_zone(s, self.camera, tr.group, tr.box):
+        if tr.group in ROAD_INFO_GROUPS:
+            return self.road_info_level(tr, alert.alert_at_m, now)
+        road = auto_road(s, self.camera, self.road, now) if tr.group == "vehicles" else None
+        if road is not None:
+            if not on_auto_road(s, road, tr.box):
+                return "none"  # the road model says this vehicle is not on the road
+        elif not in_zone(s, self.camera, tr.group, tr.box):
             return "none"
         if self.camera in SIDE_CAMERAS and now - tr.first_t < s.side_min_track_s:
             return "none"  # passing by quickly (e.g. parked car while we drive)
@@ -204,6 +259,30 @@ class WarningEngine:
         if d <= alert_at * s.caution_factor:
             return "caution"
         return "none"
+
+    def road_info_level(self, tr: Track, alert_at: float, now: float = 0.0) -> str:
+        """Traffic lights and stop signs, front camera only: a red light within the alert
+        distance is orange (spoken "Red light, stop"); a yellow light or a farther red light
+        is yellow; a stop sign within the alert distance is yellow. Green lights stay quiet."""
+        if self.camera != "front" or tr.conf < self.settings.road_info_min_conf:
+            return "none"
+        d = tr.distance_m
+        far = alert_at * self.settings.caution_factor
+        if tr.group == "traffic_lights":
+            if tr.state == "red":
+                return "danger" if d <= alert_at else "caution" if d <= far else "none"
+            if tr.state == "yellow":
+                return "caution" if d <= far else "none"
+            return "none"
+        if tr.group in FLAT_GROUPS:
+            if not on_road(self.settings, self.camera, tr.box, self.road, now):
+                return "none"  # a hole in the footpath does not matter
+            if tr.group == "potholes":
+                return "danger" if d <= alert_at else "caution" if d <= far else "none"
+            return "caution" if d <= alert_at else "none"  # speed breaker: slow down
+        if tr.cls == "road sign":
+            return "info" if d <= alert_at else "none"  # blue: shown (and read out), not a danger
+        return "caution" if d <= alert_at else "none"  # stop sign
 
     def vehicle_level(self, tr: Track, d: float, alert_at: float, now: float) -> str:
         """Closing-speed rule for a vehicle in our lane ahead (front) or behind (back).
@@ -246,8 +325,8 @@ class WarningEngine:
                 continue
             lvl = self.object_level(tr, now)
             levels[tr.track_id] = lvl
-            if lvl in ("caution", "danger"):
-                code = CODES[(self.camera, tr.group)]
+            if lvl in ("info", "caution", "danger"):
+                code = code_for(self.camera, tr)
                 prev = best.get(code)
                 if (
                     prev is None
@@ -261,7 +340,7 @@ class WarningEngine:
             prev = self._active.get(code)
             danger_until = now + hold if lvl == "danger" else (prev.danger_until if prev else 0.0)
             self._active[code] = _Active(
-                lvl, now + hold, warning_text(self.camera, tr.cls, tr.distance_m), tr.distance_m, danger_until
+                lvl, now + hold, warning_text(self.camera, tr.cls, tr.distance_m, tr.state, tr.label), tr.distance_m, danger_until
             )
         return levels, self._refresh(now)
 

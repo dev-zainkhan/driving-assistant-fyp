@@ -131,3 +131,40 @@ describe("lane setup", () => {
     expect(slidersFromLane(laneFromSliders(s))).toEqual(s);
   });
 });
+
+import { groupOfCode as groupOfCode2, roadInfoBanner } from "./logic";
+
+describe("traffic lights and stop signs", () => {
+  it("shows road signs, speed breakers and both together (slide 28)", () => {
+    expect(roadInfoBanner({ codes: ["ROAD_SIGN"], text: "Speed limit 40" })).toEqual({
+      kind: "blue",
+      title: "Speed limit 40",
+      text: "Road sign",
+    });
+    expect(roadInfoBanner({ codes: ["ROAD_SIGN", "SPEED_BREAKER"], text: "Speed limit 40" }).text).toBe(
+      "Speed breaker ahead",
+    );
+    expect(roadInfoBanner({ codes: ["SPEED_BREAKER"], text: "Speed breaker, 14 m" }).text).toBe("14 m ahead");
+    expect(groupOfCode2("POTHOLE")).toBe("potholes");
+  });
+  it("speaks a new road sign once even though it is not orange", () => {
+    const s = newVoiceState();
+    const sign = { front: w("info", ["ROAD_SIGN"], "Speed limit 40") };
+    expect(nextAnnouncement(s, sign, {}, 0)).toBe("Speed limit 40");
+    expect(nextAnnouncement(s, sign, {}, 5000)).toBeNull();
+  });
+  it("maps the new warning codes to their settings rows", () => {
+    expect(groupOfCode2("RED_LIGHT")).toBe("traffic_lights");
+    expect(groupOfCode2("STOP_SIGN")).toBe("traffic_signs");
+  });
+  it("shows a red banner for a red light and a blue one for a stop sign", () => {
+    expect(roadInfoBanner({ codes: ["RED_LIGHT"], text: "Red light, stop" }).kind).toBe("red");
+    expect(roadInfoBanner({ codes: ["STOP_SIGN"], text: "Stop sign, 9 m" })).toEqual({
+      kind: "blue",
+      title: "Stop sign",
+      text: "9 m ahead",
+    });
+    expect(roadInfoBanner({ codes: ["VEHICLE_AHEAD"], text: "Car ahead" })).toBeNull();
+    expect(roadInfoBanner(undefined)).toBeNull();
+  });
+});

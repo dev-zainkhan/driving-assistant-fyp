@@ -1,8 +1,17 @@
-# Driving Assistant (FYP): backend + Next.js dashboard
+# Driving Assistant (FYP): backend + Next.js dashboard + Flutter app
 
 Four phones act as the car's cameras (front, left, right, back) and stream to a laptop.
-The laptop runs **YOLOv8n** to detect **cars and people**, tracks them, guesses their distance,
-and sends video, boxes and warnings to the **Next.js dashboard**.
+The laptop's AI server finds what matters on the road, guesses how far it is, and sends video,
+boxes and warnings to the **Next.js dashboard** and the **Flutter Android app**.
+
+What the server finds:
+
+- **Cars, motorcycles, buses, trucks, bicycles and people** (YOLOv8n).
+- **The road itself** (TwinLiteNet road model): only vehicles on the road get boxes and warnings.
+- **Traffic lights and their colour** (red, yellow, green) and **stop signs**.
+- **Sign boards in English and Urdu**, read aloud (EasyOCR, in its own thread).
+- **Potholes, speed breakers and 60+ road signs** with our own trained model (`server/weights/road_objects.pt`).
+- **Night vision**: dark pictures are brightened for the AI.
 
 - How the backend works, in simple words: [`docs/Backend_Report.docx`](docs/Backend_Report.docx)
 - Full design: [`DESIGN.md`](DESIGN.md)
@@ -76,9 +85,16 @@ The video stays smooth; the boxes just update less often. To make the CPU faster
 - `clients/shared/`: `@da/client`, the shared JavaScript client (WebSocket, message formats, box drawing).
 - `clients/nextjs-web/`: the Next.js 14 dashboard (App Router, JavaScript). Each screen has its own URL:
   `/`, `/setup/...`, `/settings`, `/settings/alerts`, `/settings/lane`, `/settings/advanced`, `/settings/incidents` ...
-- `videos/`: `abc.mp4` (a 640x360 road video) and `test/` (four generated test videos, no real road).
+- `clients/flutter_app/`: the Flutter dashboard for Android (Dart). Same screens and same server. See
+  [`clients/flutter_app/README.md`](clients/flutter_app/README.md): double-click `run_on_phone.bat` with the phone on USB.
+- `server/weights/`: `yolov8n.pt` (COCO), `twinlitenet.pth` (road, MIT licence), `road_objects.pt` (ours).
+  The sign board reading models (~300 MB) are not in the repo: `setup.bat` downloads them
+  (`server\tools\download_ocr_models.py`).
+- `server/tools/`: `build_road_objects_dataset.py` and `train_road_objects.py` (how our model was trained).
+- `videos/`: `abc.mp4` (a 640x360 road video) and `test/` (four generated test videos, no real road;
+  `board_demo.webm` shows a sign board).
 
 ## Important
 
 - Never install a PyTorch newer than 2.14 or a CUDA 12.8+ build on a GTX 10xx laptop: they don't support Pascal GPUs.
-- Version 1 detects only cars (also bus, truck, motorcycle, bicycle) and people.
+- Our own model was trained on free datasets (CC BY 4.0). Potholes are still weak (more Pakistani pictures needed).

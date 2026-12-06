@@ -74,11 +74,11 @@ def _default_alerts() -> dict[str, ObjectAlert]:
     return {
         "vehicles": ObjectAlert(title="Vehicles", is_safety=True, alert_at_m=20, min_m=5, max_m=20),
         "people": ObjectAlert(title="People", is_safety=True, alert_at_m=6, min_m=2, max_m=15),
-        "traffic_lights": ObjectAlert(title="Traffic lights", is_safety=True, alert_at_m=15, min_m=5, max_m=30, phase=3),
-        "traffic_signs": ObjectAlert(title="Traffic signs", alert_at_m=17, show_text=True, min_m=5, max_m=30, phase=3),
-        "speed_breakers": ObjectAlert(title="Speed breakers", alert_at_m=14, min_m=5, max_m=30, phase=3),
-        "potholes": ObjectAlert(title="Potholes", alert_at_m=20, min_m=5, max_m=20, phase=3),
-        "sign_boards": ObjectAlert(title="Sign boards", alert_at_m=6, announce=False, show_text=True, min_m=2, max_m=15, phase=3),
+        "traffic_lights": ObjectAlert(title="Traffic lights", is_safety=True, alert_at_m=15, min_m=5, max_m=30),
+        "traffic_signs": ObjectAlert(title="Traffic signs", alert_at_m=17, show_text=True, min_m=5, max_m=30),
+        "speed_breakers": ObjectAlert(title="Speed breakers", alert_at_m=14, min_m=5, max_m=30),
+        "potholes": ObjectAlert(title="Potholes", alert_at_m=20, min_m=5, max_m=20),
+        "sign_boards": ObjectAlert(title="Sign boards", alert_at_m=6, announce=False, show_text=True, min_m=2, max_m=15),
     }
 
 
@@ -132,6 +132,37 @@ class Settings(BaseModel):
     # from the bottom of the picture up to a little above the horizon.
     road_width_factor: float = 2.0
     road_above_horizon: float = 0.04
+    # Automatic road area (app/core/road.py): a road model marks the drivable road on the
+    # front and back cameras; only vehicles on it get boxes and warnings. When it is off or
+    # has no fresh result, the Lane setup area above is used.
+    road_auto: bool = True
+    road_fps: float = 4  # road model runs per second, per camera (the road changes slowly)
+    road_max_age_s: float = 2.0  # an older road result is not used
+    road_check_side: float = 0.03  # look this far left/right of a vehicle's bottom-centre
+    road_check_below: float = 0.05  # and this far below it, for road
+    road_min_area: float = 0.01  # road pieces smaller than this share of the picture are ignored
+    road_min_found: float = 0.04  # less road than this share of the picture: use Lane setup instead
+    show_road: bool = True  # apps draw the road area as a light green shape
+    # Traffic lights and stop signs need a surer detection than cars before they are shown
+    # or warn: other round signs (e.g. "P" parking) were taken for stop signs.
+    road_info_min_conf: float = 0.6
+    # Night vision for detection (app/core/night.py): dark pictures are brightened before YOLO.
+    night_enhance: bool = True
+    night_dark_level: float = 70  # average brightness 0..255 below which a picture counts as dark
+    night_clahe_clip: float = 3.0
+    night_gamma: float = 1.8
+    # Sign boards, English and Urdu (app/core/ocr.py, EasyOCR in its own thread, front camera).
+    ocr_fps: float = 1.0  # pictures read per second
+    ocr_top: float = 0.7  # read only the top part of the picture (boards; the road and number plates are below)
+    ocr_min_conf: float = 0.4  # lines read less surely than this are ignored
+    ocr_min_height: float = 0.03  # text smaller than this share of the picture height is ignored
+    ocr_same_ratio: float = 0.7  # two readings this similar count as the same board (confirmed)
+    board_show_s: float = 5.0  # a board stays on screen this long
+    board_repeat_s: float = 20.0  # the same board is not announced again within this time
+    # Our own model (server/weights/road_objects.pt): potholes, speed breakers, road signs.
+    road_objects_fps: float = 6  # front pictures checked per second by it (results are reused in between)
+    camera_height_m: float = 1.3  # phone height above the road, for the distance to flat things
+    flat_horizon: float = 0.45  # horizon height (0..1) when the camera has no Lane setup
     # Incident recorder (slides 45-47): keep the last record_seconds of every camera.
     record_seconds: float = 90
     record_fps: float = 10
@@ -152,6 +183,9 @@ class Settings(BaseModel):
             "truck": 3.0,
             "motorcycle": 1.4,
             "bicycle": 1.4,
+            "traffic light": 0.9,  # the lamp housing, not the pole
+            "stop sign": 0.75,
+            "road sign": 0.6,  # the sign plate
         }
     )
     alerts: dict[str, ObjectAlert] = Field(default_factory=_default_alerts)

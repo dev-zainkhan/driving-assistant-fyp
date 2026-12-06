@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { roadInfoBanner } from "../logic";
 import { POSITIONS, roadFocus } from "@da/client";
 import { DEMO_SECONDS, demoObjects } from "../demo";
 import { useVoice } from "../hooks/useVoice";
@@ -69,6 +70,24 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Slide 27: a sign board read by OCR shows as a blue banner (and is read aloud if its
+  // row in Detection & alerts has Announce on).
+  const [board, setBoard] = useState(null);
+  useEffect(() => {
+    let hide;
+    const off = client.on("board", (m) => {
+      setBoard(m);
+      const s = client.settings;
+      if (s?.alerts?.sign_boards?.announce) say(m.text.replaceAll(" \u00b7 ", ", "), s);
+      clearTimeout(hide);
+      hide = setTimeout(() => setBoard(null), (s?.board_show_s ?? 5) * 1000);
+    });
+    return () => {
+      off();
+      clearTimeout(hide);
+    };
+  }, [client]);
+
   // Slide 45: "Incident saved" notice, also spoken.
   useEffect(() => {
     let hide;
@@ -109,6 +128,12 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
   // Wide, short slots (back) keep the road in view instead of the sky (from Lane setup).
   const focusFor = (p) => roadFocus(settings?.zones?.[`${p}_vehicles`]?.polygon);
   const demoView = useMemo(() => (demo ? { ...demo, objectsList: demoObjects(demo) } : null), [demo]);
+  // Slides 26-28: a red light or a stop sign seen by the front camera shows a banner.
+  const roadInfo =
+    roadInfoBanner(warnings.front) ??
+    (board
+      ? { kind: "blue", title: board.text, text: board.lang === "ur" ? "Sign board · Urdu" : "Sign board" }
+      : null);
 
   return (
     <div
@@ -128,14 +153,19 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
             position={p}
             status={cameras[p]}
             warning={warnings[p]}
-            view={{ night, focusY: focusFor(p), demo: p === "front" ? demoView : null }}
+            view={{
+              night,
+              focusY: focusFor(p),
+              showRoad: settings?.show_road !== false,
+              demo: p === "front" ? demoView : null,
+            }}
             zones={
               showStats && settings
                 ? [settings.zones?.[`${p}_vehicles`], settings.zones?.[`${p}_people`]].filter(Boolean)
                 : undefined
             }
           >
-            {p === "front" && demo?.banner && <SignBanner {...demo.banner} />}
+            {p === "front" && (demo?.banner || roadInfo) && <SignBanner {...(demo?.banner ?? roadInfo)} />}
           </CameraSlot>
         ))}
         <TapMenu

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from app.core.protocol import COCO_IDS, POSITIONS, VEHICLE_CLASSES
+from app.core.protocol import COCO_IDS, POSITIONS, group_of
 from app.models.schemas import Incident, IncidentWarning, Settings, Zone
 
 SCHEMA_VERSION = 1
@@ -141,6 +141,29 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "peripheral_side_factor": ("x", "With peripheral vision, side cameras warn this many times earlier"),
     "road_width_factor": ("x", "Road area shown = own lane this many times wider; things outside are hidden"),
     "road_above_horizon": ("", "Road area reaches this far above the horizon (0 to 1 of picture height)"),
+    "road_auto": ("yes/no", "Find the road automatically with the road model (front and back cameras)"),
+    "road_fps": ("fps", "How often the road model runs per camera"),
+    "road_max_age_s": ("s", "A road result older than this is not used (Lane setup is used instead)"),
+    "road_check_side": ("", "A vehicle counts as on the road if there is road this far left or right of it"),
+    "road_check_below": ("", "...or this far below it (0 to 1 of picture height)"),
+    "road_min_area": ("", "Road pieces smaller than this share of the picture are ignored"),
+    "road_min_found": ("", "If the model finds less road than this share of the picture, Lane setup is used"),
+    "show_road": ("yes/no", "Show the road area as a light green shape on the live view"),
+    "road_info_min_conf": ("", "Traffic lights and stop signs need at least this confidence (0 to 1)"),
+    "night_enhance": ("yes/no", "Brighten dark pictures before the AI looks at them (night vision)"),
+    "night_dark_level": ("", "A picture darker than this (average 0 to 255) is brightened"),
+    "night_clahe_clip": ("", "Night vision: local contrast strength"),
+    "night_gamma": ("", "Night vision: brightening curve (higher = brighter)"),
+    "ocr_fps": ("fps", "Sign boards: front pictures read per second"),
+    "ocr_top": ("", "Sign boards: only this top share of the picture is read (faster)"),
+    "ocr_min_conf": ("", "Sign boards: lines read less surely than this are ignored (0 to 1)"),
+    "ocr_min_height": ("", "Sign boards: smaller text than this share of the picture height is ignored"),
+    "ocr_same_ratio": ("", "Sign boards: two readings this similar count as the same board"),
+    "board_show_s": ("s", "Sign boards: stay on screen this long"),
+    "board_repeat_s": ("s", "Sign boards: the same board is not announced again within this time"),
+    "road_objects_fps": ("fps", "Our own model (potholes, speed breakers, road signs): front checks per second"),
+    "camera_height_m": ("m", "Phone height above the road (distance to potholes and speed breakers)"),
+    "flat_horizon": ("", "Horizon height (0 to 1) used when the camera has no Lane setup"),
     "vehicle_close_m": ("m", "A car ahead or behind closer than this is orange, even if it is not coming closer"),
     "closing_speed_mps": ("m/s", "Within the alert distance, a car is orange only if it comes closer at least this fast"),
     "ttc_danger_s": ("s", "Orange if a car would reach us in less than this (time to collision)"),
@@ -182,7 +205,30 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "peripheral_side_factor": ("Warnings", "Peripheral vision: earlier on sides", 1, 3, 0.1),
     "road_width_factor": ("Road area", "Road area width (x lane)", 1, 4, 0.1),
     "road_above_horizon": ("Road area", "Road area above horizon", 0, 0.3, 0.01),
+    "road_auto": ("Road area", "Find the road automatically", 0, 1, 1),
+    "show_road": ("Road area", "Show the road area", 0, 1, 1),
+    "road_fps": ("Road area", "Road model runs per second", 1, 10, 1),
+    "road_max_age_s": ("Road area", "Use a road result for up to", 0.5, 10, 0.5),
+    "road_check_side": ("Road area", "Road check: left/right of a car", 0, 0.1, 0.01),
+    "road_check_below": ("Road area", "Road check: below a car", 0, 0.15, 0.01),
+    "road_min_area": ("Road area", "Ignore road pieces smaller than", 0, 0.1, 0.005),
+    "road_min_found": ("Road area", "Too little road found: use Lane setup", 0, 0.3, 0.01),
     "conf": ("Detection", "Minimum confidence", 0.05, 0.95, 0.05),
+    "road_info_min_conf": ("Detection", "Lights and stop signs: minimum confidence", 0.05, 0.95, 0.05),
+    "night_enhance": ("Night vision", "Brighten dark pictures for the AI", 0, 1, 1),
+    "night_dark_level": ("Night vision", "Dark below brightness", 10, 150, 5),
+    "night_clahe_clip": ("Night vision", "Local contrast strength", 1, 8, 0.5),
+    "night_gamma": ("Night vision", "Brightening curve", 1, 3, 0.1),
+    "ocr_fps": ("Sign boards (reading)", "Pictures read per second", 0.5, 5, 0.5),
+    "ocr_top": ("Sign boards (reading)", "Read only the top part", 0.3, 1, 0.05),
+    "ocr_min_conf": ("Sign boards (reading)", "Minimum reading confidence", 0.05, 0.95, 0.05),
+    "ocr_min_height": ("Sign boards (reading)", "Smallest text height", 0.005, 0.2, 0.005),
+    "ocr_same_ratio": ("Sign boards (reading)", "Same board if this similar", 0.3, 1, 0.05),
+    "board_show_s": ("Sign boards (reading)", "Show a board for", 1, 20, 1),
+    "board_repeat_s": ("Sign boards (reading)", "Do not repeat a board for", 0, 120, 5),
+    "road_objects_fps": ("Road objects model", "Front checks per second", 1, 20, 1),
+    "camera_height_m": ("Road objects model", "Phone height above the road", 0.5, 3, 0.1),
+    "flat_horizon": ("Road objects model", "Horizon without Lane setup", 0.2, 0.8, 0.01),
     "iou": ("Detection", "Box overlap merge", 0.1, 0.95, 0.05),
     "imgsz": ("Detection", "YOLO image size", 320, 1280, 32),
     "include_other_vehicles": ("Detection", "Bus, truck, bike count as vehicles", 0, 1, 1),
@@ -218,7 +264,7 @@ def zone_to_corners(z: Zone) -> list[list[float]]:
 
 
 def object_of_class(cls: str) -> str:
-    return "vehicles" if cls in VEHICLE_CLASSES else "people"
+    return group_of(cls)
 
 
 class Database:
@@ -247,6 +293,8 @@ class Database:
             if con.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 0:
                 con.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
             self._write(con, d, overwrite=False)
+            # Phase 3 part 1: traffic lights now work (older databases still say "later").
+            con.execute("UPDATE object_settings SET phase = 1 WHERE phase = 3")
 
     # ---------------- settings: Settings -> rows ----------------
     def _write(self, con: sqlite3.Connection, s: Settings, overwrite: bool) -> None:
@@ -320,7 +368,7 @@ class Database:
                 data["alerts"] = alerts
             heights = {r["name"]: r["usual_height_m"] for r in con.execute("SELECT * FROM yolo_classes")}
             if heights:
-                data["real_heights_m"] = heights
+                data["real_heights_m"] = {**Settings().real_heights_m, **heights}  # classes of our own model are not YOLO-COCO rows
             for r in con.execute("SELECT * FROM cameras"):
                 data["det_fps"][r["name"]] = r["checks_per_second"]
                 data["camera_on"][r["name"]] = bool(r["is_on"])

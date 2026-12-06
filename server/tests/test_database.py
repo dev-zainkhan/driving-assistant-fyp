@@ -14,7 +14,7 @@ TABLES = {
     "general_settings": 1,
     "vision_types": 3,
     "object_settings": 7,
-    "yolo_classes": 6,
+    "yolo_classes": 8,  # 6 people/vehicle classes + traffic light + stop sign
     "cameras": 4,
     "warning_areas": 8,
     "incidents": 0,

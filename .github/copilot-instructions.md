@@ -49,6 +49,20 @@ cd server; ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --
 cd clients; npm run dev:next
 ```
 
+## Flutter app (Android, optional)
+
+Needs the Flutter SDK (3.24+) and Android platform-tools (`adb`) on PATH, and a phone with USB debugging on.
+
+```bat
+cd clientslutter_app
+flutter pub get
+flutter test
+adb reverse tcp:8000 tcp:8000
+flutter run --release
+```
+
+`run_on_phone.bat` does the same. On Wi-Fi, type `<laptop-ip>:8000` on the app's Start screen.
+
 ## 3. Check that it works
 
 - http://localhost:8000/api/health returns `"detector":"ready"` (`"device":"cpu"` or `"cuda:0"`).
@@ -79,4 +93,5 @@ cd clients; npm run dev:next
 
 - `server/` FastAPI app (`app/`), tests (`tests/`), tools (`tools/`), model `weights/yolov8n.pt`. Database is created at `server/data/` on first start.
 - `clients/shared/` shared JS client `@da/client`; `clients/nextjs-web/` Next.js dashboard (npm workspaces in `clients/package.json`).
+- `clients/flutter_app/` Flutter Android app (Dart), same protocol as `clients/shared`.
 - `videos/` sample videos for backup mode.

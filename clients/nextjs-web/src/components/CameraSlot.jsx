@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { drawImageCover, drawObjects, drawZone } from "@da/client";
+import { drawImageCover, drawObjects, drawRoad, drawZone } from "@da/client";
 import { BADGE, slotShowsVideo } from "../logic";
 import { WarningPill } from "./WarningPill";
 
@@ -24,6 +24,7 @@ function brightness(bitmap, probe) {
  *   night:   "on" | "off" | "auto"  (auto = on when the picture is dark, for night blindness)
  *   focusY:  height of the picture kept in view when the slot cuts off top and bottom
  *            (the road, from Lane setup), see roadFocus() in @da/client
+ *   showRoad: draw the road area the server found (overlay.road), default true
  *   demo:    { pill, objects } from demo.js, drawn on top (front slot only)
  * children: banners shown at the top left, under the warning pill.
  */
@@ -34,11 +35,18 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
   const night = view?.night === "on" || (view?.night === "auto" && isDark) || !!demo?.night;
   const showVideo = (status === "online" && slotShowsVideo(position, warning)) || !!demo;
   const state = useRef({});
-  state.current = { showVideo, zones, night, focusY: view?.focusY ?? 0.5, demoObjects: demo?.objectsList };
+  state.current = {
+    showVideo,
+    zones,
+    night,
+    focusY: view?.focusY ?? 0.5,
+    showRoad: view?.showRoad ?? true,
+    demoObjects: demo?.objectsList,
+  };
   const redraw = useRef(() => {});
   useEffect(() => {
     redraw.current();
-  }, [showVideo, zones, night, view?.focusY, demo]);
+  }, [showVideo, zones, night, view?.focusY, view?.showRoad, demo]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -88,11 +96,14 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
       } else {
         crop = { sx: 0, sy: 0, sw: srcW, sh: srcH }; // demo without a camera: boxes on black
       }
+      // Road area found by the road model (front and back): light green, under the boxes.
+      if (s.showRoad && overlay?.road && bitmap) drawRoad(ctx, overlay.road, crop, srcW, srcH, W, H, dpr);
       for (const z of s.zones ?? []) {
         if (z.polygon) drawZone(ctx, z.polygon, crop, srcW, srcH, W, H, undefined, dpr);
       }
       // Boxes only, no text on them: the warning pill already says what and how far.
-      const opts = { scale: dpr, thick: s.night, labels: "none" };
+      // Night vision (slide 30): thick boxes, each labelled with what it is and how far.
+      const opts = { scale: dpr, thick: s.night, labels: s.night ? "all" : "none" };
       if (overlay && bitmap) drawObjects(ctx, overlay.objects, crop, srcW, srcH, W, H, opts);
       if (s.demoObjects?.length) drawObjects(ctx, s.demoObjects, crop, srcW, srcH, W, H, opts);
     };
