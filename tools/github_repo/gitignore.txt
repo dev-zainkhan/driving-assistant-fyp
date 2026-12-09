@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+server/data/
+node_modules/
+.next/
+dist/
+~$*
+clients/flutter_app/build/
+clients/flutter_app/.dart_tool/
+clients/flutter_app/.flutter-plugins*
+server/weights/easyocr/
