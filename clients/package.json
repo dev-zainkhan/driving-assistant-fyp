@@ -10,7 +10,7 @@
     "test": "npm run test --workspaces --if-present",
     "dev:react": "npm run dev -w react-web",
     "build:react": "npm run build -w react-web",
-    "format": "prettier --write \"shared/**/*.js\" \"react-web/src/**/*.{js,jsx,css}\" \"nextjs-web/{app,src}/**/*.{js,jsx,css}\"",
+    "format": "prettier --write \"shared/**/*.js\" \"react-web/src/**/*.{js,jsx,css}\" \"nextjs-web/{app,src}/**/*.{js,jsx,css}\" \"react-native/{App.jsx,src/**/*.{js,jsx},__tests__/*.js}\"",
     "dev:next": "npm run dev -w nextjs-web",
     "build:next": "npm run build -w nextjs-web"
   },

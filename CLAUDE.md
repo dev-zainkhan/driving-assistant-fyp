@@ -18,6 +18,7 @@ Read these two files before you do anything:
 - The user is Alishba. She builds the React frontend (`clients/react-web`) and the shared client (`clients/shared`). Both are plain **JavaScript** (no TypeScript): the team has not learned TypeScript. Write `.js`/`.jsx`, and use JSDoc comments where a type helps. Zain owns the Next.js frontend (`clients/nextjs-web`, Next.js 14 App Router, JavaScript); its first version was made by copying the React screens into `src/` and giving each screen its own route in `app/`. The server is shared by the team.
 - Explain things in simple English. The user may write in Roman Urdu.
 
+- **React Native (2026-12-12):** `clients/react-native` is a React Native CLI app (JavaScript, no TypeScript, owner Bilal in DESIGN.md). It uses `clients/shared` via Metro and a copy of `react-web/src/logic.js`: when React's logic changes, copy it there too. See its README.
 - **Next.js is in step with React (2026-11-22):** the React screens were copied into `clients/nextjs-web/src` again (React `pages/` = Next.js `screens/`) and the routes `/settings/lane` and `/settings/advanced` were added. React stays the main app: build new screens in React first, then copy the changed files into Next.js and add a route in `app/` plus `ROUTES` in `src/DAProvider.jsx`.
 
 ## Hard rules for the code

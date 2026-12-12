@@ -65,6 +65,12 @@ The server (`server/`, Python FastAPI) is shared by everyone.
     It always measures brakes too. Results of 2026-12-09 are in section 4.
   - Live speed (4 cameras on `videos/abc.mp4`, GPU): front 19.0 checks/s with incidents off, 18.5–19.0 with them on;
     left 8, right 8, back 10. No GIL slowdown from the motion thread.
+- **React Native app (2026-12-12, `clients/react-native`):** React Native CLI 0.89 (not Expo), plain JavaScript.
+  Uses `clients/shared` through Metro (`metro.config.js`), `src/logic.js` is a copy of `react-web/src/logic.js`.
+  Native packages: react-native-svg (boxes), react-native-tts (voice), async-storage (server address). Same screens
+  as React except demo screens; no beep, no picture brightening. 28 Jest tests + `npm run bundle:check` (Metro
+  bundle) pass. **Not built as an APK or run on a phone yet** (the first Gradle build downloads 1-2 GB). Not an npm
+  workspace (React Native dislikes hoisting): `npm install` inside the folder; `run_tests.bat` runs its tests.
 - **Lane change check (2026-12-10, asked for drivers with weak side vision):** `server/app/core/lanes.py` uses the road
   model's lane lines (they were thrown away before; no extra model, no extra time). Moving into the left/right lane ->
   that side's camera and the back camera are checked -> front warning `LANE_LEFT`/`LANE_RIGHT`: red "Car on left, stay

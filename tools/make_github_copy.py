@@ -13,7 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "github-repo"
 TEMPLATES = ROOT / "tools" / "github_repo"
-SKIP = shutil.ignore_patterns("node_modules", ".next", "dist", "__pycache__", ".pytest_cache", "*.pyc", "data", "easyocr", "build", ".dart_tool", ".idea", "*.iml", "pitch")
+SKIP = shutil.ignore_patterns("node_modules", ".next", "dist", "__pycache__", ".pytest_cache", "*.pyc", "data", "easyocr", "build", ".dart_tool", ".idea", "*.iml", "pitch",
+                              ".gradle", ".cxx", "Pods", "local.properties", ".kotlin")
 
 
 def copy_dir(src: str, dst: str | None = None) -> None:
@@ -36,6 +37,7 @@ def main() -> None:
     copy_dir("clients/nextjs-web")
     copy_dir("clients/flutter_app")
     copy_dir("clients/react-web")
+    copy_dir("clients/react-native")  # React Native CLI app (since 2026-12-12)
     copy_dir("docs")
 
     copy_file(ROOT / "clients/package.json", "clients/package.json")  # with the React workspace (since 2026-12-09)
