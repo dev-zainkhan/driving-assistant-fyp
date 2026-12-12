@@ -1,3 +1,4 @@
+import { powerWarning } from "@da/client";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { missingCameras, missingText } from "../logic";
@@ -51,6 +52,7 @@ export function SystemCheckPage({ da, go }) {
   const { client, cameras } = da;
   const [results, setResults] = useState({});
   const [done, setDone] = useState(false);
+  const [power, setPower] = useState(null); // laptop on battery = slow detection
   const camerasRef = useRef(cameras);
   camerasRef.current = cameras;
   const goRef = useRef(go); // go may be a new function each render; the check must run once
@@ -70,7 +72,10 @@ export function SystemCheckPage({ da, go }) {
         if (it.key === "server")
           ok = await client
             .getHealth()
-            .then((h) => h.detector === "ready")
+            .then((h) => {
+              setPower(h.power ?? null);
+              return h.detector === "ready";
+            })
             .catch(() => false);
         else if (it.key === "audio") ok = typeof window !== "undefined" && "speechSynthesis" in window;
         else ok = camerasRef.current[it.key] === "online";
@@ -117,6 +122,7 @@ export function SystemCheckPage({ da, go }) {
           </p>
         )}
         {serverBad && <p className="lp-bad-text">The server is not ready. Is it running on the laptop?</p>}
+        {powerWarning(power) && <p className="lp-bad-text">{powerWarning(power)}</p>}
         <button
           className="lp-primary"
           disabled={!done}
@@ -132,8 +138,15 @@ export function SystemCheckPage({ da, go }) {
 
 /** Slide 15: a camera is missing. Said out loud too, with Try again. */
 export function CameraNotFoundPage({ da, go, missing }) {
-  const { cameras, settings } = da;
+  const { client, cameras, settings } = da;
   const [help, setHelp] = useState(false);
+  const [power, setPower] = useState(null); // laptop on battery = slow detection
+  useEffect(() => {
+    client
+      .getHealth()
+      .then((h) => setPower(h.power ?? null))
+      .catch(() => {});
+  }, [client]);
   const stillMissing = (missing ?? missingCameras(cameras)).filter((p) => cameras[p] !== "online");
   const title = missingText(stillMissing.length ? stillMissing : (missing ?? []));
 
@@ -149,7 +162,7 @@ export function CameraNotFoundPage({ da, go, missing }) {
     detail[p] = cameras[p] === "online" ? "Connected" : "Not found";
   }
   results.server = "ok";
-  detail.server = "Model loaded · Wi-Fi";
+  detail.server = power?.on_battery ? "Model loaded · on battery" : "Model loaded · Wi-Fi";
   results.audio = "ok";
   detail.audio = "Speaker ready";
 
@@ -167,6 +180,7 @@ export function CameraNotFoundPage({ da, go, missing }) {
         <p className="setup-spoken">
           <Icon name="speaker" size={20} /> This message is also spoken
         </p>
+        {powerWarning(power) && <p className="lp-bad-text">{powerWarning(power)}</p>}
         {help && (
           <div className="setup-help">
             On the phone: same Wi-Fi as the laptop, open <code>http://&lt;laptop-ip&gt;:8000/camera</code>,

@@ -156,6 +156,9 @@ export class DrivingAssistantClient {
       case "incident":
         this.emit("incident", m);
         break;
+      case "incident_detected": // sent at once; "incident" follows when the videos are written
+        this.emit("incident_detected", m);
+        break;
       case "settings":
         this.settings = m.settings;
         this.emit("settings", m);

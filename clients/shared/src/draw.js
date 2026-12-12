@@ -130,10 +130,13 @@ export function labelFor(o) {
   return o.distance_m == null ? name : `${name} ${Math.round(o.distance_m)} m`;
 }
 
+/** Classes that are vehicles (rickshaw: our own model, 2026-12-09). */
+export const VEHICLE_CLASSES = ["car", "bus", "truck", "motorcycle", "bicycle", "rickshaw"];
+
 /** Which group of the Detection & alerts screen an object belongs to. */
 export function groupOf(cls) {
   if (cls === "person") return "people";
-  if (["car", "bus", "truck", "motorcycle", "bicycle"].includes(cls)) return "vehicles";
+  if (VEHICLE_CLASSES.includes(cls)) return "vehicles";
   if (cls === "traffic light") return "traffic_lights";
   if (cls === "stop sign" || cls === "road sign") return "traffic_signs";
   if (cls === "pothole") return "potholes";

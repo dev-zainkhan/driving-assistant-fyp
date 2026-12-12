@@ -85,3 +85,30 @@ export function fromHex(hex) {
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
+
+/**
+ * Short text for what the server measured (`peak` of `incident` / `incident_detected`), or "".
+ * @param {string} cause
+ * @param {Record<string, number> | undefined | null} peak
+ */
+export function peakText(cause, peak) {
+  if (!peak) return "";
+  if (cause === "sudden_brake" && peak.decel_mps2 != null) {
+    const from = peak.speed_before_kmh != null ? ` from ${Math.round(peak.speed_before_kmh)} km/h` : "";
+    return `Slowed ${Number(peak.decel_mps2).toFixed(1)} m/s²${from}`;
+  }
+  if (cause === "hard_jolt" && peak.shift != null) return `Picture jumped ${Math.round(peak.shift * 100)}%`;
+  if (peak.accel_g != null) return `${Number(peak.accel_g).toFixed(1)} g`;
+  return "";
+}
+
+/**
+ * Warning text when the laptop runs on battery (`power` of /api/health and `stats`), else "".
+ * On battery the GPU is held to its power limit and detection is 3-5x slower (measured 2026-12-10).
+ * @param {{on_battery?: boolean | null, battery_percent?: number | null} | undefined | null} power
+ */
+export function powerWarning(power) {
+  if (!power || power.on_battery !== true) return "";
+  const pct = power.battery_percent != null ? ` (${power.battery_percent}%)` : "";
+  return `Laptop on battery${pct}: detection is 3-5x slower. Plug in the charger.`;
+}

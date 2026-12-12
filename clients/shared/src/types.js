@@ -21,7 +21,7 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * One detected object in an `overlay` message.
  * @typedef {object} OverlayObject
  * @property {number} track_id   stable id while the object stays in view
- * @property {string} cls        "person", "car", "bus", ..., "traffic light", "stop sign", "road sign", "pothole", "speed breaker", "sign board"
+ * @property {string} cls        "person", "car", "bus", ..., "rickshaw", "traffic light", "stop sign", "road sign", "pothole", "speed breaker", "sign board"
  * @property {number} conf       0..1
  * @property {Box} box
  * @property {boolean} predicted true when the box was moved forward between detections
@@ -75,12 +75,22 @@ export const POSITIONS = ["front", "left", "right", "back"];
  */
 
 /**
+ * A rectangle of a camera picture, 0..1. Detections whose box centre is inside are dropped.
+ * @typedef {{x1: number, y1: number, x2: number, y2: number}} Region
+ */
+
+/**
  * All settings, as returned by GET /api/settings. Only the fields the apps use are listed.
  * @typedef {object} Settings
  * @property {Record<Position, number>} det_fps   detections per second per camera
  * @property {Record<Position, boolean>} camera_on
  * @property {Record<string, ObjectAlert>} alerts  key: "vehicles", "people", ...
  * @property {Record<string, Zone>} zones           key: "front_vehicles", ...
+ * @property {Record<Position, Region | null>} [ignore_regions]  part of each picture to ignore (own dashboard/bonnet)
+ * @property {"rear" | "forward"} [side_camera_facing]  which way the side phones look (default "rear", like mirrors); sets where our own car's body is ignored
+ * @property {number} [side_own_car_width]  share of a side picture taken by our car's body (default 0.35, 0 = off)
+ * @property {number} [ignore_min_inside]  a box is ignored when this share of it is inside an ignored area (default 0.8)
+ * @property {Record<Position, number>} [horizon_y]  horizon height 0..1 per camera (distance to potholes); measure on the mounted camera
  * @property {{peripheral_vision: boolean, night_blindness: boolean, night_vision: boolean}} vision
  * @property {boolean} voice         "Voice assistance"
  * @property {boolean} beep
@@ -100,10 +110,19 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * @property {number | null} infer_ms
  * @property {"phone" | "file" | null} [source]
  * @property {string | null} [video_name]
+ * @property {boolean} [sensors]   phase B: the camera page sent its motion sensors lately (HTTPS only)
+ */
+
+/**
+ * `power` of /api/health and `stats` (added 2026-12-10, optional). on_battery null: unknown (no battery).
+ * @typedef {object} PowerState
+ * @property {boolean | null} on_battery
+ * @property {number | null} battery_percent
  */
 
 /**
  * @typedef {"sudden_brake" | "hard_jolt" | "saved_by_driver"} IncidentCause
+ * The `incident` message may carry `peak` (2026-12-09): what was measured, e.g. {decel_mps2: 5.6} or {shift: 0.07}.
  *
  * @typedef {object} IncidentWarning  one line of "Warnings before it" (slide 47)
  * @property {Position} camera
@@ -135,9 +154,16 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * @typedef {{type: "camera_status", position: Position, status: CameraStatus}} CameraStatusMsg
  * @typedef {{type: "stats", cameras: Record<Position, CameraStats>, gpu: string, detector?: string}} StatsMsg
  * @typedef {{type: "incident", id: number, camera: Position | null, codes: string[], ts: number}} IncidentMsg
+ *
+ * `incident_detected` (added 2026-12-09, still v1; old apps ignore it): sent at once when an
+ * incident is to be saved; the `incident` message follows ~3 minutes later when the videos are written.
+ * status: "saving" (started), "queued" (waits for the save that is running), "dropped" (not saved:
+ * a save is running and one more is already waiting).
+ * @typedef {{type: "incident_detected", cause: string, status: "saving" | "queued" | "dropped", ts: number, peak?: object}} IncidentDetectedMsg
  * @typedef {{type: "settings", settings: Settings}} SettingsMsg
  * @typedef {{type: "board", camera: Position, text: string, lang: "en" | "ur", box: Box, conf: number,
- *   ts: number}} BoardMsg  a sign board read by OCR (English or Urdu), sent once per new board
+ *   ts: number, say?: string}} BoardMsg  a sign board read by OCR (English or Urdu), sent once per new board;
+ *   `say` = short English phrase to speak ("No entry", "Speed limit 40"), absent from older servers
  * @typedef {{type: "error", code: string, message: string}} ErrorMsg
  * @typedef {WelcomeMsg | OverlayMsg | WarningStateMsg | CameraStatusMsg | StatsMsg | IncidentMsg | SettingsMsg | BoardMsg | ErrorMsg} ServerMessage
  */

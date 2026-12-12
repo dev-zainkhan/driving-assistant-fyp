@@ -3,6 +3,8 @@ import {
   coverCrop,
   DrivingAssistantClient,
   fromHex,
+  peakText,
+  powerWarning,
   mapBox,
   packCameraFrame,
   packViewerFrame,
@@ -211,5 +213,27 @@ describe("client", () => {
     expect(states).toEqual(["connecting", "open", "reconnecting"]);
     c.close();
     expect(c.connection).toBe("closed");
+  });
+});
+
+describe("peakText", () => {
+  it("says what was measured, and nothing without a peak", () => {
+    expect(peakText("sudden_brake", { decel_mps2: 5.62, speed_before_kmh: 40 })).toBe(
+      "Slowed 5.6 m/s² from 40 km/h",
+    );
+    expect(peakText("hard_jolt", { shift: 0.071, usual_shift: 0.002 })).toBe("Picture jumped 7%");
+    expect(peakText("saved_by_driver", undefined)).toBe("");
+    expect(peakText("hard_jolt", {})).toBe("");
+  });
+});
+
+describe("powerWarning", () => {
+  it("warns only when the laptop is on battery", () => {
+    expect(powerWarning({ on_battery: true, battery_percent: 86 })).toBe(
+      "Laptop on battery (86%): detection is 3-5x slower. Plug in the charger.",
+    );
+    expect(powerWarning({ on_battery: false, battery_percent: 100 })).toBe("");
+    expect(powerWarning({ on_battery: null, battery_percent: null })).toBe("");
+    expect(powerWarning(undefined)).toBe("");
   });
 });
