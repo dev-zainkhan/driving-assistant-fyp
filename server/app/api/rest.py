@@ -34,6 +34,7 @@ def health(request: Request) -> dict:
         "model": rt.settings.model,
         "detector": rt.detector_state(),
         "protocol": protocol.PROTOCOL_VERSION,
+        "power": rt._power(),  # added 2026-12-10, optional: laptop on battery = slow detection
     }
 
 
@@ -150,15 +151,17 @@ def list_incidents(request: Request, limit: int = 100) -> dict:
 
 
 @router.post("/incidents", status_code=202)
-def save_incident(request: Request, body: dict[str, Any] | None = None) -> dict:
+async def save_incident(request: Request, body: dict[str, Any] | None = None) -> dict:
     """Save the last record_seconds of every camera as an incident (slide 45), e.g. when the
-    driver holds the screen. The videos are written in the background; an `incident` message
-    is sent to all viewers when it is ready."""
+    driver holds the screen. The videos are written in the background; `incident_detected` is
+    sent at once and an `incident` message when it is ready. async on purpose: the snapshot of
+    the buffers must be taken on the event loop, where add() changes them."""
     cause = (body or {}).get("cause", "saved_by_driver")
     if cause not in ("sudden_brake", "hard_jolt", "saved_by_driver"):
         raise _bad("INVALID_CAUSE", "cause must be sudden_brake, hard_jolt or saved_by_driver")
-    if not _rt(request).recorder.save(cause):
-        raise _bad("NOT_SAVED", "nothing recorded yet, or an incident was saved a moment ago", 409)
+    rec = _rt(request).recorder
+    if not rec.save(cause):
+        raise _bad("NOT_SAVED", rec.refused, 409)
     return {"saving": True, "cause": cause}
 
 

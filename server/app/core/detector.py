@@ -77,8 +77,7 @@ class Detector:
             conf=min(s.conf, s.track_low_conf),
             iou=s.iou,
             classes=class_ids,
-            device=self.device,
-            half=False,
+            device=self.device,  # no half=...: ultralytics 8.4 warns on every call (KAAM 4); False is its default
             verbose=False,
         )
         self.last_infer_ms = (time.perf_counter() - t0) * 1000 / len(images)
@@ -121,7 +120,7 @@ class Detector:
             return [[] for _ in images]
         s = self.settings
         results = self.extra.predict(images, imgsz=s.imgsz, conf=min(s.conf, s.track_low_conf), iou=s.iou,
-                                     device=self.device, half=False, verbose=False)
+                                     device=self.device, verbose=False)
         out: list[list[Detection]] = []
         for r in results:
             dets: list[Detection] = []

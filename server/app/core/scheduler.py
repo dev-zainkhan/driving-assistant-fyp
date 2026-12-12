@@ -7,7 +7,9 @@ run ONLY here, never on the event loop.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
+import sys
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -15,9 +17,11 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
+from app.core.incidents import MotionWorker
+from app.models.schemas import Region
 from app.core.lights import light_colour
 from app.core.protocol import group_of
-from app.core.road_objects import ground_distance_m
+from app.core.road_objects import apply_board, ground_distance_m
 from app.core.night import enhance, is_dark
 
 if TYPE_CHECKING:
@@ -33,11 +37,85 @@ TICK_EVERY_S = 0.1
 
 
 def flat_horizon(settings, camera: str) -> float:
-    """Horizon height for the flat-ground distance: from Lane setup, else the setting."""
-    z = settings.zones.get(f"{camera}_vehicles")
-    if z is not None and z.polygon and len(z.polygon) == 4:
-        return float(z.polygon[3][1])
-    return settings.flat_horizon
+    """Horizon height for the flat-ground distance: the camera's own horizon_y setting."""
+    return settings.horizon_y.get(camera, 0.45)
+
+
+def _iou(a, b) -> float:
+    iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = iw * ih
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def merge_duplicates(dets: list, min_iou: float) -> list:
+    """One box per object when two models find it (item 2, 2026-12-09): COCO's "stop sign" and our
+    own model's stop sign overlapped with IoU 0.94 and became two tracks. Boxes of the same class
+    overlapping by min_iou or more are merged: the surer one stays, and keeps a label or colour
+    the other had if it has none itself."""
+    if min_iou >= 1 or len(dets) < 2:
+        return dets
+    kept: dict[int, object] = {}  # original index -> detection
+    for i in sorted(range(len(dets)), key=lambda i: -dets[i].conf):
+        d = dets[i]
+        j = next((j for j, k in kept.items() if k.cls == d.cls and _iou(k.box, d.box) >= min_iou), None)
+        if j is None:
+            kept[i] = d
+        elif (kept[j].label is None and d.label) or (kept[j].state is None and d.state):
+            kept[j] = dataclasses.replace(kept[j], label=kept[j].label or d.label, state=kept[j].state or d.state)
+    return [kept[i] for i in sorted(kept)]
+
+
+def inside_share(box, region) -> float:
+    """How much of the box (0..1 of its area) lies inside the region."""
+    x1, y1, x2, y2 = box
+    area = (x2 - x1) * (y2 - y1)
+    if area <= 0:
+        return 1.0 if region.contains(x1, y1) else 0.0
+    w = min(x2, region.x2) - max(x1, region.x1)
+    h = min(y2, region.y2) - max(y1, region.y1)
+    return max(0.0, w) * max(0.0, h) / area
+
+
+def drop_ignored(dets: list, region, min_inside: float = 0.8) -> list:
+    """Drop detections that lie at least `min_inside` inside the camera's ignore region (our own
+    dashboard, bonnet or car body). `region` is a schemas.Region or None (keep everything).
+    A car passing right next to us only overlaps the region, so it is kept."""
+    if region is None:
+        return dets
+    return [d for d in dets if inside_share(d.box, region) < min_inside]
+
+
+def own_car_region(settings, camera: str):
+    """Default area of our own car's body in a side camera, from side_camera_facing (see Settings)."""
+    w = settings.side_own_car_width
+    if camera not in ("left", "right") or w <= 0:
+        return None
+    at_left_edge = (camera == "left") == (settings.side_camera_facing == "rear")
+    x1, x2 = (0.0, w) if at_left_edge else (1.0 - w, 1.0)
+    return Region(x1=x1, y1=settings.side_own_car_top, x2=x2, y2=1.0)
+
+
+def ignore_region(settings, camera: str):
+    """The camera's own ignore_regions entry if set, else our car's body for a side camera."""
+    return settings.ignore_regions.get(camera) or own_car_region(settings, camera)
+
+
+def set_cpu_threads(settings, load_torch: bool = False) -> None:
+    """Fewer CPU threads for OpenCV and torch (see Settings.cv_threads). Called once by create_app,
+    in the main thread before any other thread starts: set later (in the inference thread) it
+    did not help (measured 2026-12-10)."""
+    if settings.cv_threads > 0:
+        cv2.setNumThreads(settings.cv_threads)
+    if load_torch and settings.torch_threads > 0:
+        import torch  # noqa: F401  (the real detector needs it anyway)
+    torch = sys.modules.get("torch")
+    if settings.torch_threads > 0 and torch is not None:
+        try:
+            torch.set_num_threads(settings.torch_threads)
+        except Exception:  # torch missing (tests with a fake detector) or already busy
+            log.debug("torch threads not set", exc_info=True)
 
 
 class InferenceThread(threading.Thread):
@@ -51,9 +129,14 @@ class InferenceThread(threading.Thread):
         self._ocr_due = 0.0
         self._extra_due = 0.0
         self._extra_cache: tuple[float, list] | None = None  # (time, detections) from our own model
+        # Sudden brake / hard jolt from the front video, measured in a thread of its own.
+        self.motion = MotionWorker(lambda: self.rt.settings, lambda c, d: self.rt.report_incident(c, d),
+                                   lambda: flat_horizon(self.rt.settings, "front"))
+        self.motion_prep_ms = 0.0  # inference-thread time of the last hand-over
 
     def stop(self) -> None:
         self._halt.set()
+        self.motion.stop()
 
     def run(self) -> None:
         try:
@@ -72,6 +155,7 @@ class InferenceThread(threading.Thread):
             log.exception("our road objects model failed to load; continuing without it")
         self._load_road_model(det.device)
         self._start_board_reader()
+        self.motion.start()  # sudden brake / hard jolt (own thread)
 
         self._last_tick = 0.0
         while not self._halt.is_set():
@@ -153,8 +237,26 @@ class InferenceThread(threading.Thread):
             return list(self._extra_cache[1])
         return []
 
+    def _maybe_motion(self, img, frame, dets) -> None:
+        """Front camera: hand the picture to the motion thread (sudden brake / hard jolt)."""
+        s = self.rt.settings
+        if not s.incident_auto:
+            return
+        t0 = time.perf_counter()
+        t = frame.capture_ts_ms / 1000  # the phone's clock: steady gaps between its pictures
+        for d in dets:  # a pothole or speed breaker about to go under the car
+            near = d.distance_m is not None and d.distance_m <= s.jolt_flat_near_m
+            if d.cls in ("pothole", "speed breaker") and d.conf >= s.conf and near:
+                self.motion.note_flat(t)
+        road = self.rt.pipelines["front"].road
+        grid = road.grid if road is not None and road.fresh(time.time(), s.road_max_age_s) else None
+        self.motion.offer(img, t, grid)
+        self.motion_prep_ms = (time.perf_counter() - t0) * 1000
+
     def _maybe_road(self, pos: str, img, frame, now: float) -> None:
-        """Run the road model on this picture if this camera is due (front/back only)."""
+        """Run the road model on this picture if this camera is due (front/back only).
+        It stays in this thread: in a thread of its own (tried 2026-12-09) it fought YOLO for the
+        GPU and the GIL and every camera got fewer checks (front 13 -> 10 per second)."""
         s = self.rt.settings
         seg = self.rt.road_segmenter
         if seg is None or not s.road_auto or pos not in ROAD_CAMERAS or s.road_fps <= 0 or now < self._road_due[pos]:
@@ -162,6 +264,8 @@ class InferenceThread(threading.Thread):
         self._road_due[pos] = now + 1.0 / s.road_fps
         mask = seg.predict(img, frame.server_ts_ms / 1000, s.road_min_area)
         self.rt.pipelines[pos].set_road(mask)
+        if pos == "front":
+            self.rt.update_lane(mask)  # lane change check (the lane lines come with the road model)
 
     def _step(self) -> None:
         now = time.monotonic()
@@ -217,6 +321,10 @@ class InferenceThread(threading.Thread):
                 dets = dets + self._extra_dets(pos, img, now)
             except Exception:
                 log.exception("our road objects model failed on %s; skipping it this time", pos)
+            if pos == "front":
+                dets = apply_board(dets, self.rt.board, time.time(), s)  # board words beat the sign model's name
+            dets = merge_duplicates(dets, s.merge_iou)  # the same object from both models
+            dets = drop_ignored(dets, ignore_region(s, pos), s.ignore_min_inside)  # before tracking, warnings, OCR
             for d in dets:
                 if d.cls == "traffic light":
                     d.state = light_colour(img, d.box)  # red / yellow / green
@@ -229,6 +337,11 @@ class InferenceThread(threading.Thread):
             except Exception:
                 self.rt.infer_errors += 1
                 log.exception("road model failed on %s; using the Lane setup area", pos)
+            if pos == "front":
+                try:
+                    self._maybe_motion(img, frame, dets)
+                except Exception:
+                    log.exception("measuring the car's movement failed; continuing")
             try:
                 self.rt.process_detections(pos, frame, dets, w, h, infer_ms)
             except Exception:

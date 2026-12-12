@@ -63,6 +63,28 @@ class Zone(BaseModel):
     polygon: list[tuple[float, float]] | None = None
 
 
+class Region(BaseModel):
+    """A rectangle of one camera's picture, normalised 0..1 (x1, y1 top-left; x2, y2 bottom-right).
+
+    Used to ignore a part of the picture, e.g. our own dashboard or bonnet at the bottom of the
+    front camera: a detection whose box centre is inside it is dropped.
+    """
+
+    x1: float = Field(ge=0, le=1)
+    y1: float = Field(ge=0, le=1)
+    x2: float = Field(ge=0, le=1)
+    y2: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _check_order(self) -> "Region":
+        if not (self.x1 < self.x2 and self.y1 < self.y2):
+            raise ValueError("region needs x1 < x2 and y1 < y2")
+        return self
+
+    def contains(self, x: float, y: float) -> bool:
+        return self.x1 <= x <= self.x2 and self.y1 <= y <= self.y2
+
+
 def lane(bottom_left: float, bottom_right: float, top_left: float, top_right: float, top_y: float) -> Zone:
     """Trapezoid from the bottom edge of the frame up to `top_y` (about the horizon)."""
     return Zone(polygon=[(bottom_left, 1.0), (bottom_right, 1.0), (top_right, top_y), (top_left, top_y)])
@@ -102,6 +124,11 @@ class Settings(BaseModel):
     model: str = "yolov8n.pt"
     device: str = "cuda:0"
     imgsz: int = 640
+    # CPU threads for OpenCV and torch (whole server, read at start). Their default is one per CPU
+    # (12 here): with 4 backup videos they fought each other and the front camera got ~14 checks/s;
+    # with 1 and 2 it got 15-17 (measured 2026-12-10, KAAM 4). Set once in create_app.
+    cv_threads: int = Field(1, ge=0, le=64)  # 0 = OpenCV's own default
+    torch_threads: int = Field(2, ge=0, le=64)  # 0 = torch's own default
     conf: float = 0.35
     iou: float = 0.5
     det_fps: CameraRates = Field(default_factory=CameraRates)
@@ -140,9 +167,38 @@ class Settings(BaseModel):
     road_max_age_s: float = 2.0  # an older road result is not used
     road_check_side: float = 0.03  # look this far left/right of a vehicle's bottom-centre
     road_check_below: float = 0.05  # and this far below it, for road
+    people_road_side: float = 0.01  # people: smaller window, so the footpath next to the road does not count
+    people_road_below: float = 0.02
     road_min_area: float = 0.01  # road pieces smaller than this share of the picture are ignored
     road_min_found: float = 0.04  # less road than this share of the picture: use Lane setup instead
     show_road: bool = True  # apps draw the road area as a light green shape
+    # Lane change check (app/core/lanes.py, 2026-12-10): the road model's lane lines in the front
+    # picture say when the car moves into the left or right lane; that side's camera and the back
+    # camera are then checked. Starting values from one dashcam video: check on real roads.
+    lane_check: bool = True
+    lane_say_clear: bool = True  # also say "Moving into left lane, left is clear" (blue), not only the danger
+    lane_band_top: float = Field(0.72, ge=0.3, le=0.98)  # lane lines are looked for in these rows (0 = top)
+    lane_band_bottom: float = Field(0.95, ge=0.35, le=1.0)
+    lane_min_rows: int = Field(3, ge=1, le=16)  # a line must show in at least this many of the ~16 rows
+    lane_min_width: float = Field(0.08, ge=0.01, le=0.9)  # lines closer than this share of the picture are not a lane
+    lane_one_line: bool = False  # also use readings where only one line shows (more readings, more false alarms)
+    lane_width_change: float = Field(0.25, gt=0, le=2)  # a lane this much wider/narrower than usual is ignored ...
+    lane_width_reset: int = Field(8, ge=1, le=100)  # ... unless it stays so for this many readings (the road changed)
+    lane_cross_edge: float = Field(0.15, ge=0, le=0.5)  # a crossing goes from at least this near one line to the other
+    lane_width_alpha: float = Field(0.3, gt=0, le=1)  # how fast the remembered lane width follows
+    lane_max_offset: float = Field(0.8, gt=0, le=2)  # a reading further from the lane middle is a mistake
+    lane_drift: float = Field(0.25, gt=0, le=1)  # moving this share of the lane width from the usual place ...
+    lane_drift_s: float = Field(0.6, ge=0, le=5)  # ... for this long = moving into the next lane
+    lane_jump: float = Field(0.4, gt=0, le=2)  # the place jumps this much at once = a line passed under the car
+    lane_after_cross_s: float = Field(2.0, ge=0, le=10)  # after a crossing, keep saying it this long
+    lane_settle_s: float = Field(4.0, ge=0, le=20)  # after a crossing, the car settling in its new lane is not a change
+    lane_baseline_s: float = Field(20.0, gt=0, le=300)  # the car's usual place in the lane is averaged over this
+    lane_warmup: int = Field(8, ge=1, le=100)  # readings needed before the first warning
+    lane_lost_s: float = Field(2.0, gt=0, le=30)  # no lines for this long: start again
+    lane_side_m: float = Field(15.0, gt=0, le=60)  # a car or person this close in that side's camera = not clear
+    lane_back_m: float = Field(20.0, gt=0, le=80)  # a car this close behind, in the next lane = not clear
+    lane_side_max_age_s: float = Field(1.0, gt=0, le=10)  # only objects seen this recently count
+    back_picture_mirrored: bool = False  # False: the car's left side is on the right of the back picture
     # Traffic lights and stop signs need a surer detection than cars before they are shown
     # or warn: other round signs (e.g. "P" parking) were taken for stop signs.
     road_info_min_conf: float = 0.6
@@ -158,15 +214,60 @@ class Settings(BaseModel):
     ocr_min_height: float = 0.03  # text smaller than this share of the picture height is ignored
     ocr_same_ratio: float = 0.7  # two readings this similar count as the same board (confirmed)
     board_show_s: float = 5.0  # a board stays on screen this long
-    board_repeat_s: float = 20.0  # the same board is not announced again within this time
+    board_repeat_s: float = 25.0  # the same board (or the same spoken phrase) is not announced again within this time
+    # OCR noise ("WDRK", "NO ENTR") may be corrected towards sign words by up to this many
+    # look-alike letters (app/core/board_phrases.py). 0 = only exact matches.
+    ocr_fuzzy_max: int = Field(2, ge=0, le=2)
+    # Road signs from our model (app/core/road_objects.apply_board): next to a board OCR read in the
+    # last board_sign_max_age_s, the board's phrase is used; otherwise the model's name only from
+    # sign_model_min_conf (at 0.9, wrong names on 400 test pictures fell from 50 to 13).
+    sign_model_min_conf: float = 0.9
+    # Two boxes of the same class from the two models overlapping this much are one object.
+    merge_iou: float = 0.5
+    board_sign_max_age_s: float = 3.0
     # Our own model (server/weights/road_objects.pt): potholes, speed breakers, road signs.
     road_objects_fps: float = 6  # front pictures checked per second by it (results are reused in between)
     camera_height_m: float = 1.3  # phone height above the road, for the distance to flat things
-    flat_horizon: float = 0.45  # horizon height (0..1) when the camera has no Lane setup
+    # Horizon height (0..1, from the top) of each camera's picture, for the distance to flat things.
+    # It must be measured on the real mounted camera: the y where the road meets the sky far away.
+    # (It used to be taken from the top of the Lane setup trapezoid, which is where the lane drawing
+    # ends, not the horizon: 0.725 instead of about 0.45 made a pothole 5 m away read 46 m.)
+    horizon_y: dict[Position, float] = Field(default_factory=lambda: {p: 0.45 for p in POSITIONS})
     # Incident recorder (slides 45-47): keep the last record_seconds of every camera.
     record_seconds: float = 90
     record_fps: float = 10
     incident_cooldown_s: float = 10  # a second save within this time is ignored
+    # Sudden brake / hard jolt from the front video (app/core/incidents.py). Starting values from
+    # vehicle telematics (harsh brake about 0.4 g); see server/tools/eval_incidents.py.
+    incident_auto: bool = True  # save incidents by themselves (else only the driver saves)
+    # Sudden brake from the video is off until phase B (phone accelerometer): the speed read from
+    # the video gave ~22 false brakes an hour on normal dashcam videos (2026-12-09). Hard jolt stays on.
+    brake_auto: bool = False
+    # Phase B (phone sensors, 2026-12-09; not yet tried in a car): used only when the front
+    # phone sends `motion` messages (camera page over HTTPS).
+    sensor_brake: bool = True  # sudden brake from the phone's GPS speed / accelerometer (not the video)
+    jolt_g: float = Field(1.0, gt=0, le=10)  # hard jolt: up/down jerk of the phone, in g
+    crash_g: float = Field(2.5, gt=0, le=20)  # any jerk this big is a hard jolt (crash), even on a pothole
+    sensor_axis_sign: int = Field(1, ge=-1, le=1)  # +1 or -1: flips "along the car" if a phone reports it the other way
+    gps_brake_window_s: float = Field(3.0, gt=0, le=10)  # GPS speed comes ~1 per second: measure the fall over this
+    sensors_max_age_s: float = Field(2.0, gt=0, le=30)  # status shows "sensors" while a motion message came within this
+    incident_after_s: float = 5.0  # wait this long after the event, so the video shows what followed
+    incident_cause_cooldown_s: float = 30.0  # the same cause is not reported again within this time
+    motion_every_n: int = Field(2, ge=1, le=5)  # the speed (optical flow, ~2 ms) only on every n-th front picture
+    motion_cut_response: float = 0.3  # picture match below this = a different scene (video cut); next pictures measured >= 0.51, other scenes mostly < 0.45
+    brake_decel_mps2: float = 4.0
+    brake_window_s: float = 0.8  # the slowing down is measured over this time
+    brake_min_s: float = 0.4  # ... and must last this long
+    brake_max_decel_mps2: float = 12.0  # faster "slowing" is a measuring error (no car brakes that hard)
+    brake_confirm_s: float = 1.0  # the speed must stay down this long (a misreading jumps back)
+    motion_min_points: int = 25  # speed readings from fewer road points are ignored
+    brake_min_speed_kmh: float = 15.0
+    brake_drop_ratio: float = 0.25  # the speed must fall by this share
+    jolt_shift: float = 0.04  # the picture jumps by this share of its height in one step
+    jolt_factor: float = 3.0  # ... and by this many times the usual shaking of the last 2 s
+    jolt_crash_shift: float = 0.15  # a jump this big is an incident even right after a pothole
+    jolt_pothole_window_s: float = 1.5  # a jolt this soon after a pothole / speed breaker is that pothole
+    jolt_flat_near_m: float = 8.0  # a pothole / speed breaker this close counts as "about to go under the car"
     # Vision type "peripheral vision": side cameras warn this many times earlier (slide 36).
     peripheral_side_factor: float = 1.5
     approach_max_m: float = 20.0  # time-to-collision rule only closer than this (farther, oncoming cars near the horizon looked "in our path")
@@ -175,6 +276,32 @@ class Settings(BaseModel):
     smoother_max_predict_s: float = 0.3
     smoother_drop_s: float = 0.7
     zones: dict[str, Zone] = Field(default_factory=_default_zones)
+    # Per camera, a part of the picture to ignore (our own dashboard or bonnet): detections whose
+    # box centre is inside are dropped before tracking. None = ignore nothing (the default, so
+    # every camera works as before until a region is set for it).
+    @model_validator(mode="after")
+    def _check_axis_sign(self):
+        if self.sensor_axis_sign not in (-1, 1):
+            raise ValueError("sensor_axis_sign must be 1 or -1")
+        return self
+
+    @model_validator(mode="after")
+    def _check_horizons(self):
+        for cam, y in self.horizon_y.items():
+            if not 0.05 <= y <= 0.95:
+                raise ValueError(f"horizon_y.{cam} must be between 0.05 and 0.95")
+        return self
+
+    ignore_regions: dict[Position, Region | None] = Field(default_factory=lambda: {p: None for p in POSITIONS})
+    # Our own car's body in the side cameras (item 4, 2026-12-09). These are guesses until the
+    # phones are mounted: measure them on the real cameras. "rear" = the side phones look back
+    # like mirrors (default), "forward" = they look ahead. With "rear" the body is at the left
+    # edge of the left camera and the right edge of the right camera; "forward" is the other way.
+    # A left/right camera with its own ignore_regions entry uses that instead.
+    side_camera_facing: Literal["rear", "forward"] = "rear"
+    side_own_car_width: float = Field(0.35, ge=0, le=0.6)  # share of the picture width; 0 = off
+    side_own_car_top: float = Field(0.1, ge=0, le=0.9)  # the body starts this far down the picture
+    ignore_min_inside: float = Field(0.8, gt=0, le=1)  # a box is dropped when this share of it is inside
     real_heights_m: dict[str, float] = Field(
         default_factory=lambda: {
             "person": 1.7,
@@ -186,6 +313,7 @@ class Settings(BaseModel):
             "traffic light": 0.9,  # the lamp housing, not the pole
             "stop sign": 0.75,
             "road sign": 0.6,  # the sign plate
+            "rickshaw": 1.8,  # auto rickshaw / qingqi (our own model, 2026-12-09)
         }
     )
     alerts: dict[str, ObjectAlert] = Field(default_factory=_default_alerts)

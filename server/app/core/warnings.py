@@ -26,6 +26,9 @@ CODES = {
 
 SIDE_CAMERAS = frozenset({"left", "right"})
 
+# Lane change check (front camera, app/core/lanes.py): the car is moving into that lane.
+LANE_CODES = {"left": "LANE_LEFT", "right": "LANE_RIGHT"}
+
 # Cameras where vehicles use the closing-speed rule (see WarningEngine.vehicle_level).
 CLOSING_CAMERAS = frozenset({"front", "back"})
 
@@ -153,19 +156,28 @@ def auto_road(settings: Settings, camera: str, road, now: float):
     return road if road.area >= settings.road_min_found else None
 
 
-def on_auto_road(settings: Settings, road, box) -> bool:
+# Groups the road model decides for (front/back cameras): is it on the road or not?
+ROAD_MODEL_GROUPS = frozenset({"vehicles", "people"})
+
+
+def on_auto_road(settings: Settings, road, box, group: str = "vehicles") -> bool:
+    """Is the object's bottom-centre on the road model's road? People get a smaller window
+    around their feet than vehicles, so someone standing on the footpath next to the road
+    does not count (item 5, 2026-12-09)."""
     x, y = bottom_centre(box)
+    if group == "people":
+        return road.contains(x, y, settings.people_road_side, settings.people_road_below)
     return road.contains(x, y, settings.road_check_side, settings.road_check_below)
 
 
-def on_road(settings: Settings, camera: str, box, road=None, now: float = 0.0) -> bool:
+def on_road(settings: Settings, camera: str, box, road=None, now: float = 0.0, group: str = "vehicles") -> bool:
     """Is the object on the road (shown), or off to the side / up in buildings (hidden)?
 
     `road` is the road model's RoadMask for this camera (front/back). When it is fresh it
     decides; otherwise the Lane setup area is used."""
     mask = auto_road(settings, camera, road, now)
     if mask is not None:
-        return on_auto_road(settings, mask, box)
+        return on_auto_road(settings, mask, box, group)
     if camera in SIDE_CAMERAS:
         return in_zone(settings, camera, "vehicles", box)  # side cameras: lower part of the picture
     poly = road_polygon(settings, camera)
@@ -240,10 +252,13 @@ class WarningEngine:
             return "none"
         if tr.group in ROAD_INFO_GROUPS:
             return self.road_info_level(tr, alert.alert_at_m, now)
-        road = auto_road(s, self.camera, self.road, now) if tr.group == "vehicles" else None
+        # Vehicles and people: the road model decides when it has a fresh result. Before
+        # 2026-12-09 people used only the Lane setup area, so a person crossing 6 m ahead whose
+        # feet were just above that area (a picture with a different horizon) stayed "none".
+        road = auto_road(s, self.camera, self.road, now) if tr.group in ROAD_MODEL_GROUPS else None
         if road is not None:
-            if not on_auto_road(s, road, tr.box):
-                return "none"  # the road model says this vehicle is not on the road
+            if not on_auto_road(s, road, tr.box, tr.group):
+                return "none"  # the road model says this vehicle or person is not on the road
         elif not in_zone(s, self.camera, tr.group, tr.box):
             return "none"
         if self.camera in SIDE_CAMERAS and now - tr.first_t < s.side_min_track_s:
@@ -344,16 +359,28 @@ class WarningEngine:
             )
         return levels, self._refresh(now)
 
+    def add_warning(self, code: str, level: str, text: str, now: float) -> bool:
+        """A warning that does not come from one object (the lane change check). It is held for
+        hold_seconds like the others. Returns True if the camera state changed."""
+        prev = self._active.get(code)
+        hold = self.settings.hold_seconds
+        danger_until = now + hold if level == "danger" else (prev.danger_until if prev else 0.0)
+        self._active[code] = _Active(level, now + hold, text, None, danger_until)
+        return self._refresh(now)
+
     def _refresh(self, now: float) -> bool:
         for code in [c for c, a in self._active.items() if a.until < now]:
             del self._active[code]
         if self._active:
             eff = {c: a.effective(now) for c, a in self._active.items()}
+            # highest level first; then the lane change warning (it is about what the driver is doing
+            # right now), then the nearest object
             top_code, top = max(
-                self._active.items(), key=lambda kv: (LEVEL_RANK[eff[kv[0]]], -(kv[1].distance_m or 1e9))
+                self._active.items(),
+                key=lambda kv: (LEVEL_RANK[eff[kv[0]]], kv[0] in LANE_CODES, -(kv[1].distance_m or 1e9)),
             )
             level, text = eff[top_code], top.text
-            codes = sorted(self._active, key=lambda c: -LEVEL_RANK[eff[c]])
+            codes = sorted(self._active, key=lambda c: (-LEVEL_RANK[eff[c]], c != top_code))
         else:
             level, text, codes = "none", "", []
         changed = level != self.state.level or set(codes) != set(self.state.codes)

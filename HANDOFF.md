@@ -31,7 +31,7 @@ a warning. Tapping shows only two buttons: Windscreen (AR mirror) and Settings.
 
 The server (`server/`, Python FastAPI) is shared by everyone.
 
-## 3. What is done (status on 2026-12-09)
+## 3. What is done (status on 2026-12-10)
 
 - **Phase 1 (done):** phones stream video over WebSocket, YOLOv8n on the GPU in one inference thread, newest frame wins
   (no queues), boxes sent as JSON with 0..1 coordinates, tracker + smoothing, distance-based warnings, REST settings and
@@ -45,18 +45,95 @@ The server (`server/`, Python FastAPI) is shared by everyone.
     (built by `server/tools/build_road_objects_dataset.py` + `train_road_objects.py` from free CC BY 4.0 datasets)
 - **Model result (trained 2026-11-29, 50 epochs, ~8,700 pictures, 65 classes):** mAP50 0.78 overall, mAP50-95 0.67.
   Stop sign 0.98, speed breaker 0.91, **pothole only 0.44 (weak)**.
-- **Apps:** React (main), Next.js (kept in step with React), Flutter (has all phase 3 features, 12 tests pass).
+- **Fixes after the clean-picture test (2026-12-09):** OCR letter fixes and fuzzy matching of board words
+  (`board_phrases.py`, `ocr_fuzzy_max`); a road sign next to a board takes the board's words (`apply_board`); the same
+  object from both models is merged (`merge_duplicates`); per-camera `horizon_y` (default 0.45, **measure it on the
+  mounted phone**); a smaller road margin for people (`people_road_side` / `people_road_below`).
+- **Incident detection, phase A (video only, 2026-12-09):** `server/app/core/incidents.py`.
+  - The phones send only video, so the car's movement is measured from the front picture in its own thread
+    (`MotionWorker`, newest picture wins). The inference thread only makes a small grey copy (~0.15 ms).
+  - **Hard jolt saves by itself** (`incident_auto`): the whole picture jumps up/down (`cv2.phaseCorrelate`, ~0.45 ms per
+    picture). A jolt just after a pothole / speed breaker within 8 m is ignored unless it is very big. Measured on
+    22 minutes of normal dashcam video: 0 false jolts; 30 of 30 made-up jolts found.
+  - **Sudden brake is OFF** (`brake_auto` = false) until phase B: the speed read from the video (optical flow, ~2.9 ms)
+    gave ~22 false brakes an hour, and no threshold brought it under 1 an hour without missing most real brakes. While
+    it is off the optical flow does not run. Turn on only for tests.
+  - The save waits `incident_after_s` (5 s) and uses the existing 90 s recorder; the `incident` message has an optional
+    `peak` field (what was measured). All rules are Advanced settings, group "Incidents"; see `docs/protocol.md` section 6.
+  - Measure the rules on videos: `server/tools/eval_incidents.py <videos> --kind normal|brake|pothole --horizon 0.72
+    --synthetic 10 --flat-model --json out.json` (or `--labels clips.csv` with lines `path,kind[,start,end]`).
+    It always measures brakes too. Results of 2026-12-09 are in section 4.
+  - Live speed (4 cameras on `videos/abc.mp4`, GPU): front 19.0 checks/s with incidents off, 18.5–19.0 with them on;
+    left 8, right 8, back 10. No GIL slowdown from the motion thread.
+- **Lane change check (2026-12-10, asked for drivers with weak side vision):** `server/app/core/lanes.py` uses the road
+  model's lane lines (they were thrown away before; no extra model, no extra time). Moving into the left/right lane ->
+  that side's camera and the back camera are checked -> front warning `LANE_LEFT`/`LANE_RIGHT`: red "Car on left, stay
+  in lane" or blue "Moving into left lane, left is clear", shown as a banner in the middle and spoken. Tests:
+  `tests/test_lanes.py`. Only checked on `videos/abc.mp4` (a one-lane road: 3 false alarms at junctions/turns, fixed
+  with the lane-width and crossing checks, now 0) and on drawn lane changes. **Needs Pakistani road videos with real
+  lane changes** to set the numbers (Advanced group "Lane change"). Flutter has the banner and voice but is not compiled.
+- **Fix of 2026-12-10 (found by the feature test):** a camera that went offline kept its old pictures in the 90 s
+  recorder, so a save made the videos minutes long (273 s seen) and took very long. Now a save takes only the last
+  `record_seconds` (test `test_a_camera_that_went_offline_does_not_stretch_the_videos`).
+- **Work of 2026-12-09/10 (KAAM 1-8):**
+  - **Incident save in the background** (`server/app/core/recorder.py`): the 90 s x 4 cameras snapshot (~58 MB, new
+    lists sharing the phones' JPEG bytes) is taken at once on the event loop; one writer thread at idle priority encodes
+    the cameras one after the other (~230 s for 4 x 90 s). At most one incident waits; a third is dropped (log
+    "dropped, save in progress"). New optional message `incident_detected` (`status` saving / queued / dropped) goes out
+    at once; the old `incident` follows when written. Front checks/s while saving: 16 -> 15 on a hot laptop (the save
+    itself costs ~1/s; the 18 target was missed because the hot laptop gave only 16 without a save). Pinning the writer
+    to one CPU did not help.
+  - **Own car in the side cameras:** `side_camera_facing` rear (default) / forward, own-car area x 0-0.35 (left camera)
+    / 0.65-1 (right), y 0.1-1; a box is dropped only if 80% of it is inside (`ignore_min_inside`). **Defaults, measure
+    on the mounted phones.**
+  - **Lane setup** in React, Next.js and Flutter: per-camera horizon line (drag or slider) and camera height; default
+    0.45 until set. Test `server/tests/test_horizon.py` checks its effect on pothole distance.
+  - **Rickshaw** (tools only, no training): new last class id 65 in the dataset builder, `--classes rickshaw` in
+    `prelabel.py` (starting boxes from COCO car/bus/truck, `--coco-model weights\yolov8n.pt`), vehicle class in
+    protocol, shared client and Flutter, real height 1.8 m. Found only after `road_objects.pt` is retrained with it.
+  - **Phase B code** (not yet tried on a phone): camera page sends `motion` (devicemotion + GPS speed) on HTTPS;
+    server parses it (bad values dropped quietly); hard jolt from `jolt_g` / `crash_g`; sudden brake from the phone's
+    accelerometer or GPS (`sensor_brake`, on) while `brake_auto` (video) stays off. HTTPS: `run_server.bat https`
+    (port 8443, certificate from `server/tools/make_cert.py`, uses Git's openssl); plain http on 8000 stays default.
+  - **Flutter:** handles `incident_detected`, `peak` text, track id / conf / predicted, protocol version check,
+    rickshaw. **Not compiled or tested here: no Flutter SDK on this laptop.**
+- **Apps:** React (main), Next.js (kept in step with React), Flutter (has all phase 3 features; 12 tests passed before
+  2026-12-09, the new code is not yet run).
 - **Pitch deck:** `docs/pitch/Driving Assistant Pitch.pptx` (7 slides). See section 7 for the rules the user gave.
 
 ## 4. Open problems / next steps
 
-1. **Detection got slow:** in the last run (2026-12-08, backup mode, 4 cameras on `videos/abc.mp4`) each camera got only
-   **2 to 3 detections per second** instead of ~18 on the front camera before. GPU was only 26% busy, laptop on charger,
-   turning OCR off did not help, the server process used ~1.7 CPU cores. Suspects: CPU work inside the inference loop
-   (road model, road_objects model, JPEG decode in backup mode) or GIL contention. Not fixed yet. Use
-   `server/tools/bench_detector.py` and `/api/status` (det_fps, infer_ms) to investigate.
+0. **The 2-3 checks/s problem is the laptop running on battery (found 2026-12-10).** On battery the GPU is held
+   to its power limit (P5, ~10 W, throttle reason 0x24) and every model is 3-5x slower: backup mode gave ~4 checks/s
+   on every camera, 4 phones (`fake_camera.py --all`) 1.5-2.5. On the charger the same test gives front 15, left 8,
+   right 8, back 10. **Always run the demo on the charger** (Windows power mode Best performance helps too).
+   Since 2026-12-10 the server reports it (`power` in `/api/health` and `stats`, a log warning) and the React /
+   Next.js system check and System status screens say "Laptop on battery ... Plug in the charger." Flutter does not show it yet.
+1. **Detection speed in backup mode (KAAM 4, 2026-12-10).** The 2-3 checks/s of 2026-12-08 could not be made again:
+   with 4 cameras on `videos/abc.mp4`, backup mode and the dashboard open, today's numbers were front ~14, left 8,
+   right 8, back 10. Measured cause of the front camera's shortfall: the one inference thread is busy 100% of the time
+   (per second: YOLO ~580 ms, road model ~180 ms, road_objects model ~120 ms, JPEG decode ~50 ms). One YOLO call of 3
+   pictures takes ~23 ms alone but ~45 ms inside the server, because OpenCV and torch each start one CPU thread per
+   CPU (12) and fight the 4 video readers. **Fix:** new settings `cv_threads` (1) and `torch_threads` (2), set when the
+   server starts (in `create_app`, before any other thread; set later inside the inference thread it did not help): front
+   12-15 (5 runs) -> 15-17 (3 runs), others unchanged. Also removed `half=False` from the YOLO calls (ultralytics 8.4
+   printed a warning on every call, ~20 lines/s). Tried and did NOT help: road model in its own thread (front 10, it
+   fights YOLO for the GPU and the GIL; reverted), `imgsz` 480, a shorter GIL switch interval, OCR off. Still below 20
+   on the front: the next step would be fewer road model runs (`road_fps`) or a faster model (TensorRT), a decision
+   for the team. **Decision (user, 2026-12-10): 15-17 checks/s on the front is good enough; no more speed work.** If 2-3 checks/s ever comes back, note the laptop's power mode and temperature and what else runs.
 2. **Pothole accuracy is weak (0.44).** The user offered to collect and label Pakistani road videos and pictures.
 3. Keep Next.js and Flutter in step with React when screens change.
+4. **Saving an incident (done 2026-12-09, KAAM 1):** one camera at a time at idle priority, see section 3. Still open:
+   on a hot laptop the front camera is at ~15-16 checks/s with or without a save (target 18-20), see item 1.
+5. **Incident rules need real clips:** none of our videos has a real hard brake or a pothole / speed breaker hit.
+   Needed: 10+ hard brake clips (30–60 km/h to a stop) and 10+ pothole / speed breaker clips, plus a CSV
+   `path,kind,start,end` for `eval_incidents.py`.
+6. **Phase B (code done 2026-12-09, needs a real phone in a car):** check that the phone browser gives devicemotion
+   and GPS speed on our self-signed HTTPS page (`run_server.bat https`), set `sensor_axis_sign`, and tune `jolt_g` /
+   `crash_g` on real roads. See `docs/protocol.md` section 6 ("What could not be tested here").
+7. **Lesson: a changed default does not change an existing database.** `advanced_settings` keeps the value saved when the
+   server first ran. On 2026-12-09 an old `motion_cut_response` (0.05) in this laptop's DB made every video loop a
+   "hard jolt"; fixed by hand. After changing a default, check the DB too.
 
 ## 5. Set up on this laptop (Windows)
 
@@ -114,7 +191,7 @@ The server (`server/`, Python FastAPI) is shared by everyone.
 
 | Path | What |
 | --- | --- |
-| `server/app/core/` | detector, scheduler, warnings, road, lights, night, ocr, road_objects, protocol |
+| `server/app/core/` | detector, scheduler, warnings, road, lights, night, ocr, road_objects, protocol, incidents, recorder |
 | `server/tools/` | dataset build, training, OCR download, fake cameras, benchmarks |
 | `clients/shared` | shared JS client (WebSocket + REST) |
 | `clients/react-web` | main React dashboard |

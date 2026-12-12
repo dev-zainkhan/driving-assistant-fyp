@@ -1,23 +1,43 @@
 """Join the downloaded datasets into one YOLO dataset for our own "road objects" model.
 
-Classes: pothole, speed_breaker, then the 63 road sign classes of StreetSignSet.
+Classes: pothole, speed_breaker, then the 63 road sign classes of StreetSignSet, then rickshaw
+(id 65, 2026-12-09: only in our own checked pk_frames labels; no public dataset has it).
 Sources (all CC BY 4.0 unless noted, downloaded into datasets/):
   potholes/        Ryukijano/Pothole-detection-Yolov8 (Roboflow export, YOLO)
   potholes2/       keremberke/pothole-segmentation (COCO json: boxes used)
   speed_breakers/  Aditya2302/speed-breaker-rumbler-dataset (YOLO, Indian roads, day + night)
   road_signs/      AlessandroFerrante/StreetSignSet (YOLO, 63 classes)
 
-Run: .venv\\Scripts\\python.exe server\\tools\\build_road_objects_dataset.py
-Output: datasets/road_objects/{images,labels}/{train,val} and data.yaml
+Our own Pakistani frames (2026-12-09, optional): pk_frames/ from extract_frames.py, only pictures
+whose CHECKED label is in pk_frames/labels_checked/{train,val}. pk_frames test pictures are never
+copied: they are the honest test set (eval_map.py).
+
+After joining:
+  - val pictures that are the same as (or nearly the same as) a train picture are dropped, and
+    train/val pictures nearly the same as a Pakistani test picture too (difference hash);
+  - train pictures with a pothole are copied --pothole-repeat times in all (few potholes);
+  - classes with fewer than --few train pictures are listed in few_images.txt (kept, not removed);
+  - every source's LICENSE.txt is collected into SOURCES.txt.
+
+Run: .venv\\Scripts\\python.exe server\\tools\\build_road_objects_dataset.py [--pothole-repeat 2] [--few 50]
+Output: datasets/road_objects/{images,labels}/{train,val}, data.yaml, few_images.txt, SOURCES.txt
 """
 from __future__ import annotations
 
+import argparse
+import collections
 import json
 import shutil
+import sys
 import zipfile
 from pathlib import Path
 
+import cv2
+import numpy as np
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extract_frames import bits_apart, dhash  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2] / "datasets"
 OUT = ROOT / "road_objects"
@@ -85,7 +105,99 @@ def copy_coco_zip(zpath: Path, split: str, prefix: str, cls: int) -> int:
     return n
 
 
+def copy_pk(pk: Path, split: str) -> int:
+    """Our own frames with a checked label (labels_checked/<split>). Never called for "test"."""
+    assert split in ("train", "val")
+    imgs, labs = pk / "images" / split, pk / "labels_checked" / split
+    if not (imgs.is_dir() and labs.is_dir()):
+        return 0
+    n = 0
+    for img in sorted(imgs.iterdir()):
+        lab = labs / (img.stem + ".txt")
+        if img.suffix.lower() not in IMG_EXT or not lab.exists():
+            continue  # not checked yet
+        shutil.copy2(img, OUT / "images" / split / ("pk_" + img.name))
+        shutil.copy2(lab, OUT / "labels" / split / ("pk_" + img.stem + ".txt"))
+        n += 1
+    return n
+
+
+def file_hash(p: Path) -> int | None:
+    a = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_4)
+    return None if a is None else dhash(a)
+
+
+def near_any(h: int, pool: np.ndarray, max_bits: int) -> bool:
+    if h is None or not len(pool):
+        return False
+    x = np.bitwise_xor(pool, np.uint64(h))
+    bits = np.unpackbits(x.view(np.uint8).reshape(-1, 8), axis=1).sum(axis=1)
+    return bool(bits.min() <= max_bits)
+
+
+def remove(split: str, stem_path: Path) -> None:
+    stem_path.unlink()
+    lab = OUT / "labels" / split / (stem_path.stem + ".txt")
+    if lab.exists():
+        lab.unlink()
+
+
+def drop_near_duplicates(pk_test: Path, max_bits: int) -> dict[str, int]:
+    """Drop val pictures nearly the same as a train picture, and any picture nearly the same as a
+    Pakistani test picture. Returns how many were dropped, per reason."""
+    pics = {s: [p for p in (OUT / "images" / s).iterdir() if p.suffix.lower() in IMG_EXT] for s in ("train", "val")}
+    hashes = {s: {p: file_hash(p) for p in v} for s, v in pics.items()}
+    test = [file_hash(p) for p in (pk_test.iterdir() if pk_test.is_dir() else []) if p.suffix.lower() in IMG_EXT]
+    test_pool = np.array([h for h in test if h is not None], dtype=np.uint64)
+    dropped = collections.Counter()
+    for s in ("train", "val"):
+        for p, h in hashes[s].items():
+            if near_any(h, test_pool, max_bits):
+                remove(s, p)
+                dropped[f"{s}: same as a Pakistani test picture"] += 1
+    train_pool = np.array([h for p, h in hashes["train"].items() if h is not None and p.exists()], dtype=np.uint64)
+    for p, h in hashes["val"].items():
+        if p.exists() and near_any(h, train_pool, max_bits):
+            remove("val", p)
+            dropped[f"val: same as a train picture ({p.stem.rsplit('_', 1)[0]})"] += 1
+    return dict(dropped)
+
+
+def label_classes(lab: Path) -> set[int]:
+    if not lab.exists():
+        return set()
+    return {int(float(r.split()[0])) for r in lab.read_text(encoding="utf-8").splitlines() if r.strip()}
+
+
+def repeat_class(cls: int, times: int) -> int:
+    """Copy train pictures that contain `cls` so each is there `times` times in all."""
+    n = 0
+    for img in sorted((OUT / "images" / "train").iterdir()):
+        if img.suffix.lower() not in IMG_EXT or "_rep" in img.stem:
+            continue
+        lab = OUT / "labels" / "train" / (img.stem + ".txt")
+        if cls not in label_classes(lab):
+            continue
+        for k in range(2, times + 1):
+            shutil.copy2(img, img.with_name(f"{img.stem}_rep{k}{img.suffix}"))
+            shutil.copy2(lab, lab.with_name(f"{img.stem}_rep{k}.txt"))
+            n += 1
+    return n
+
+
+def class_counts(split: str) -> collections.Counter:
+    c = collections.Counter()
+    for lab in (OUT / "labels" / split).glob("*.txt"):
+        c.update(label_classes(lab))
+    return c
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pothole-repeat", type=int, default=2, help="each train picture with a pothole this many times")
+    ap.add_argument("--few", type=int, default=50, help="classes with fewer train pictures are listed in few_images.txt")
+    ap.add_argument("--same-bits", type=int, default=4, help="pictures this close (difference hash) count as the same")
+    a = ap.parse_args()
     if OUT.exists():
         shutil.rmtree(OUT)
     for split in ("train", "val"):
@@ -93,7 +205,8 @@ def main() -> None:
         (OUT / "labels" / split).mkdir(parents=True)
 
     signs = sign_names()
-    names = ["pothole", "speed_breaker"] + signs
+    # rickshaw (2026-12-09) is last, so no old class id changes; only our own pk_frames have it
+    names = ["pothole", "speed_breaker"] + signs + ["rickshaw"]
     counts = {}
 
     p = ROOT / "potholes"
@@ -115,15 +228,34 @@ def main() -> None:
         for src, dst in (("train", "train"), ("test", "train"), ("valid", "val"))
         if (rs / src / "images").exists()
     )
+    pk = ROOT / "pk_frames"
+    counts["pk_frames"] = sum(copy_pk(pk, s) for s in ("train", "val"))
+
+    dropped = drop_near_duplicates(pk / "images" / "test", a.same_bits)
+    counts["pothole_repeats"] = repeat_class(0, a.pothole_repeat) if a.pothole_repeat > 1 else 0
+
+    tr_c, va_c = class_counts("train"), class_counts("val")
+    few = sorted((tr_c[i], names[i]) for i in range(len(names)) if tr_c[i] < a.few)
+    with (OUT / "few_images.txt").open("w", encoding="utf-8") as f:
+        f.write(f"# classes with fewer than {a.few} train pictures (kept; watch their mAP)\n# class train val\n")
+        for n, name in few:
+            f.write(f"{name} {n} {va_c[names.index(name)]}\n")
+    with (OUT / "SOURCES.txt").open("w", encoding="utf-8") as f:
+        for lic in sorted(ROOT.glob("*/LICENSE.txt")):
+            f.write(f"==== {lic.parent.name} ====\n{lic.read_text(encoding='utf-8')}\n")
 
     (OUT / "data.yaml").write_text(
         yaml.safe_dump({"path": str(OUT).replace("\\", "/"), "train": "images/train", "val": "images/val",
                         "nc": len(names), "names": names}, sort_keys=False),
         encoding="utf-8",
     )
-    tr = len(list((OUT / "images" / "train").iterdir()))
-    va = len(list((OUT / "images" / "val").iterdir()))
+    tr = sum(1 for p in (OUT / "images" / "train").iterdir() if p.suffix.lower() in IMG_EXT)
+    va = sum(1 for p in (OUT / "images" / "val").iterdir() if p.suffix.lower() in IMG_EXT)
     print(f"classes {len(names)}; images per source {counts}; train {tr}, val {va}")
+    print(f"dropped near-duplicates: {dropped or 'none'}")
+    print(f"pothole pictures: train {tr_c[0]}, val {va_c[0]}; speed_breaker: train {tr_c[1]}, val {va_c[1]}")
+    print(f"classes with fewer than {a.few} train pictures ({len(few)}, kept): "
+          + ", ".join(f"{name} {n}" for n, name in few))
 
 
 if __name__ == "__main__":

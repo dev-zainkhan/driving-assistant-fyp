@@ -33,6 +33,10 @@ def create_app(
     db.init(settings)  # creates tables and fills missing rows; existing values are kept
     if settings is None:
         settings = db.load_settings()
+    if enable_detector and detector_factory is None:  # the real models: limit CPU threads first (KAAM 4)
+        from app.core.scheduler import set_cpu_threads
+
+        set_cpu_threads(settings, load_torch=True)
     runtime = Runtime(settings, enable_detector=enable_detector, detector_factory=detector_factory, db=db)
 
     @asynccontextmanager

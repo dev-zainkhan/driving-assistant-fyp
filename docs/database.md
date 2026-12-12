@@ -1,6 +1,6 @@
 # Database design (Phase 2)
 
-Status: built (2026-11-20), code in `server/app/storage/db.py`, tests in `server/tests/test_database.py`. The incident recorder (saving the 90 s videos) is not built yet; its tables are.
+Status: built (2026-11-20), code in `server/app/storage/db.py`, tests in `server/tests/test_database.py`. The incident recorder (saving the last 90 s of every camera) is built (2026-11-20); since 2026-12-09 it also saves by itself after a hard jolt seen in the front video (sudden brake is off until phase B) (`server/app/core/incidents.py`).
 
 ## In one paragraph
 
@@ -20,19 +20,20 @@ the presentation.
 
 | Table | Rows | Slide | What it holds |
 | --- | --- | --- | --- |
-| `general_settings` | 1 | 34 Settings (Voice and audio) | Voice on or off, beep on or off, voice volume, speech speed, mirror on or off |
+| `general_settings` | 1 | 34 Settings (Voice and audio) | Voice on or off, beep on or off, voice volume, speech speed, mirror on or off, `side_camera_facing` (`rear` or `forward`, added 2026-12-09: which way the side phones look, for ignoring our own car's body; a default until measured on the mounted phones) |
 | `vision_types` | 3 | 6–13 setup, 36–43 Vision type | Peripheral vision, night blindness, night vision: name, short description, and whether it is chosen |
 | `object_settings` | 7 | 35 Detection and alerts | One row per object (vehicles, people, traffic lights, traffic signs, speed breakers, potholes, sign boards): detect, announce, alert distance, show text, plus the recommended distance and the allowed range for the minus and plus buttons |
 | `yolo_classes` | 6 now | none (behind the scenes) | Links what YOLO detects (car, bus, truck, motorcycle, bicycle, person) to a row of `object_settings`, plus the usual height of that thing, used to guess its distance |
-| `cameras` | 4 | 44 System status | Front, left, right, back: how many times per second the camera is checked (20, 8, 8, 10), and on or off |
+| `cameras` | 4 | 44 System status | Front, left, right, back: how many times per second the camera is checked (20, 8, 8, 10), on or off, and `horizon_y` (horizon height 0..1 for the distance to potholes and speed breakers, default 0.45; measure it on the mounted camera) |
 | `warning_areas` | 8 | none (press D on the dashboard to see them) | For each camera and object: the area of the picture where something counts as a danger, e.g. our own lane on the front camera |
-| `advanced_settings` | about 20 | none (for the team only) | Fine-tuning numbers, one per row with a description: minimum confidence, warning hold time, time a side car must be in view, gap between spoken warnings, and so on |
+| `ignore_areas` | 0 to 4 | none (set with `PATCH /api/settings`) | For each camera, a rectangle of the picture to ignore (our own dashboard or bonnet); a detection whose box centre is inside is dropped. No row = nothing ignored |
+| `advanced_settings` | about 80 | Advanced settings screen (for the team) | Fine-tuning numbers, one per row with a description: minimum confidence, warning hold time, time a side car must be in view, gap between spoken warnings, and so on. Group "Incidents" (2026-12-09) holds the sudden brake / hard jolt rules: `incident_auto`, `brake_auto` (sudden brake from the video, off until the phone sensors of phase B because the video speed gave too many false alarms), `incident_after_s`, `incident_cause_cooldown_s`, `motion_every_n`, `motion_cut_response`, `motion_min_points`, `brake_decel_mps2`, `brake_window_s`, `brake_min_s`, `brake_max_decel_mps2`, `brake_confirm_s`, `brake_min_speed_kmh`, `brake_drop_ratio`, `jolt_shift`, `jolt_factor`, `jolt_crash_shift`, `jolt_flat_near_m`, `jolt_pothole_window_s`; phase B (phone sensors, 2026-12-09): `sensor_brake`, `jolt_g`, `crash_g`, `sensor_axis_sign`, `gps_brake_window_s`, `sensors_max_age_s`. Group "Cameras" (2026-12-09): `side_own_car_width`, `side_own_car_top`, `ignore_min_inside`. Group "Detection" (2026-12-10): `cv_threads`, `torch_threads`. Group "Lane change" (2026-12-10): `lane_check`, `lane_say_clear`, `lane_band_top`, `lane_band_bottom`, `lane_min_rows`, `lane_min_width`, `lane_one_line`, `lane_width_change`, `lane_width_reset`, `lane_cross_edge`, `lane_width_alpha`, `lane_max_offset`, `lane_drift`, `lane_drift_s`, `lane_jump`, `lane_after_cross_s`, `lane_settle_s`, `lane_baseline_s`, `lane_warmup`, `lane_lost_s`, `lane_side_m`, `lane_back_m`, `lane_side_max_age_s`; `back_picture_mirrored` is in "Cameras" (meanings and defaults: `docs/protocol.md` sections 3 and 6) |
 
 ### Group 2: saved incidents
 
 | Table | Rows | Slide | What it holds |
 | --- | --- | --- | --- |
-| `incidents` | one per saved incident, no limit | 45 Incident saved, 46 Saved incidents | Cause (sudden brake, hard jolt, saved by driver), date and time, length (90 s), front picture |
+| `incidents` | one per saved incident, no limit | 45 Incident saved, 46 Saved incidents | Cause (sudden brake, hard jolt, saved by driver), date and time, length (90 s), front picture. Sudden brake and hard jolt are saved by the server itself; what it measured (`peak`, e.g. 5.6 m/s²) goes only in the `incident` message, not in the table |
 | `incident_videos` | 4 per incident | 47 Watch an incident | One video file per camera |
 | `incident_warnings` | the warnings before it | 47 "Warnings before it" | Time in the video (1:25), what (Person crossing), which camera, distance, orange or yellow, and whether it was spoken |
 
@@ -86,6 +87,7 @@ erDiagram
         text name PK "front left right back"
         int checks_per_second "20 8 8 10"
         bool is_on
+        real horizon_y "0.45"
     }
     WARNING_AREAS {
         int id PK
@@ -131,7 +133,7 @@ For example, one incident has 4 videos, and one camera recorded many incident vi
 
 1. **One file, on the laptop.** If the team uses one server for the demo, everyone shares the same settings.
 2. **No users, no login.** The slides say nothing about the driver is stored.
-3. **Videos stay as files** in `server/data/incidents/<id>/` (front.mp4, left.mp4, right.mp4, back.mp4, front.jpg). The database keeps the file paths.
+3. **Videos stay as files** in `server/data/incidents/<id>/` (front.webm, left.webm, right.webm, back.webm, front.jpg; WebM because browsers play it). The database keeps the file paths.
 4. **Delete an incident**, and its videos, warnings and folder go too.
 5. **Reset to recommended** (slide 35) copies `recommended_distance_m` into `alert_distance_m` for every object.
 6. **The minus and plus buttons** stop at `min_distance_m` and `max_distance_m` (slide 35 shows plus turned off at 20 m for vehicles and potholes).

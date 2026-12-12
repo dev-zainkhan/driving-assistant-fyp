@@ -80,10 +80,14 @@ async def camera_ws(ws: WebSocket, position: str) -> None:
                     m = json.loads(text)
                 except ValueError:
                     continue
+                if not isinstance(m, dict):
+                    continue  # not a message object: ignore it, keep the camera connected
                 if m.get("type") == "stats":
                     conn.client_stats = m
                 elif m.get("type") == "hello":
                     conn.video_name = str(m.get("video_name", conn.video_name))
+                elif m.get("type") == "motion":  # phase B: the phone's sensors (optional)
+                    rt.on_motion(position, conn, m)
                 elif m.get("type") == "ping":
                     await ws.send_json({"type": "pong", "t": m.get("t"), "server_time_ms": time.time() * 1000})
     except Exception as e:

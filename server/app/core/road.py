@@ -2,8 +2,9 @@
 
 TwinLiteNet (app/vision/twinlite.py, MIT) looks at a 640x360 picture and marks every pixel
 of road the car could drive on, plus lane lines. We clean that mask a little and use it to:
-- decide which vehicles are on the road (only those get boxes and warnings), and
-- send the road outline to the apps, which draw it as a light green area.
+- decide which vehicles are on the road (only those get boxes and warnings),
+- send the road outline to the apps, which draw it as a light green area, and
+- (front camera, 2026-12-10) find the lane lines for the lane change check (app/core/lanes.py).
 
 The model runs in the inference thread only, a few times per second (the road changes
 slowly), never on the event loop. Without the model (no weights, CPU too slow, or the
@@ -24,6 +25,7 @@ log = logging.getLogger("da.road")
 
 MODEL_W, MODEL_H = 640, 360  # TwinLiteNet's input size, the same as the phones send
 GRID_W, GRID_H = 160, 90  # the mask is kept at this size for quick look-ups
+LANE_W, LANE_H = 320, 180  # lane lines are thin: kept at half size (a pixel is lane if any of its 2x2 was)
 ROAD_WEIGHTS = "twinlitenet.pth"
 
 
@@ -35,6 +37,7 @@ class RoadMask:
     grid: np.ndarray  # bool, GRID_H x GRID_W
     t: float  # time.time() when the picture was taken
     polygons: list[list[list[float]]] = field(default_factory=list)
+    lanes: np.ndarray | None = None  # bool, LANE_H x LANE_W: painted lane lines (for app/core/lanes.py)
 
     def contains(self, x: float, y: float, side: float, below: float) -> bool:
         """Is the point (x, y) on the road? A vehicle's bottom-centre covers the road under
@@ -120,11 +123,13 @@ class RoadSegmenter:
         x = torch.from_numpy(np.ascontiguousarray(img[:, :, ::-1].transpose(2, 0, 1))).unsqueeze(0)
         x = x.to(self.device).float() / 255.0
         with torch.inference_mode():
-            drivable, _lanes = self.model(x)
+            drivable, lane_out = self.model(x)
         raw = drivable.argmax(1)[0].to("cpu").numpy().astype(bool)
+        lanes = lane_out.argmax(1)[0].to("cpu").numpy().astype(bool)
+        lanes = lanes.reshape(LANE_H, MODEL_H // LANE_H, LANE_W, MODEL_W // LANE_W).any(axis=(1, 3))
         grid = clean_mask(raw, min_area)
         self.last_ms = (time.perf_counter() - t0) * 1000
-        return RoadMask(grid=grid, t=time.time() if t is None else t, polygons=outline(grid))
+        return RoadMask(grid=grid, t=time.time() if t is None else t, polygons=outline(grid), lanes=lanes)
 
     def warmup(self) -> None:
         self.predict(np.zeros((MODEL_H, MODEL_W, 3), dtype=np.uint8))

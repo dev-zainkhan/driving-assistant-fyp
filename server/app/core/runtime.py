@@ -21,12 +21,37 @@ from app.core.frame_store import FrameStore, StoredFrame
 from app.core.protocol import POSITIONS
 from app.core.stats import CameraStats
 from app.core.tracker import CameraTracker
-from app.core.warnings import ROAD_INFO_GROUPS, WarningEngine, auto_road, on_road
+from app.core.lanes import LaneWatcher, lane_edges
+from app.core.warnings import (
+    LANE_CODES,
+    ROAD_INFO_GROUPS,
+    ROAD_MODEL_GROUPS,
+    WarningEngine,
+    _lane_at,
+    auto_road,
+    in_zone,
+    lane_position,
+    on_road,
+)
 from app.models.schemas import Settings
 
 log = logging.getLogger("da.runtime")
 
 STATS_EVERY_S = 1.0
+
+
+def power_state() -> dict:
+    """Is the laptop on battery? On battery the GPU is held to its power limit and detection is
+    3-5x slower (measured 2026-12-10: 2-4 checks/s per camera instead of 8-15). Unknown -> None."""
+    try:
+        import psutil
+
+        b = psutil.sensors_battery()
+    except Exception:
+        b = None
+    if b is None:  # a desktop, or no battery information
+        return {"on_battery": None, "battery_percent": None}
+    return {"on_battery": not b.power_plugged, "battery_percent": round(b.percent)}
 
 
 def default_detector_factory(settings: Settings):
@@ -44,6 +69,7 @@ class CameraConn:
     connected_at: float = field(default_factory=time.time)
     close: Callable[[dict], Any] | None = None  # async callable(msg) that tells the old node and closes it
     client_stats: dict = field(default_factory=dict)
+    motion_ts: float = 0.0  # when the last usable `motion` (phone sensors) message came
 
 
 class CameraPipeline:
@@ -54,6 +80,7 @@ class CameraPipeline:
         self.levels: dict[int, str] = {}
         self.det_seq: int | None = None
         self.road = None  # latest RoadMask from the road model (front/back only)
+        self.lanes = LaneWatcher()  # lane change check (front only)
 
     def set_road(self, mask) -> None:
         with self.lock:
@@ -68,6 +95,7 @@ class CameraPipeline:
             self.levels.clear()
             self.det_seq = None
             self.road = None
+            self.lanes = LaneWatcher()
             was_warning = self.engine.state.level != "none"
             self.engine = WarningEngine(self.engine.camera, self.engine.settings)
             return was_warning
@@ -97,9 +125,10 @@ class Runtime:
         self.board_reader = None  # app.core.ocr.BoardReader (own thread), started by the inference thread
         self.ocr_factory: Callable[[], Any] | None = None  # tests can replace EasyOCR
         self.board = None  # latest confirmed sign board (front camera)
-        self._announced_board = None  # (text, time) last sent to the apps
+        self._announced_board = None  # (text, time, spoken phrase) last sent to the apps
         self.infer_heartbeat = 0.0  # time.monotonic() of the inference loop's last round
         self.infer_errors = 0
+        self._power_cache: tuple[float, dict] | None = None  # (time, power_state())
         self.frame_store = FrameStore()
         self.cameras: dict[str, CameraConn | None] = {p: None for p in POSITIONS}
         self.stats = {p: CameraStats() for p in POSITIONS}
@@ -170,6 +199,7 @@ class Runtime:
             d = {"status": self.camera_status(p), **self.stats[p].to_json()}
             d["source"] = c.source if c else None
             d["video_name"] = c.video_name if c else None
+            d["sensors"] = bool(c and time.time() - c.motion_ts <= self.settings.sensors_max_age_s)  # phase B
             cams[p] = d
         return {
             "type": "stats",
@@ -177,7 +207,20 @@ class Runtime:
             "gpu": self.device_name(),
             "detector": self.detector_state(),
             "errors": self.infer_errors,
+            "power": self._power(),  # added 2026-12-10, optional: {"on_battery", "battery_percent"}
         }
+
+    def _power(self) -> dict:
+        """power_state(), read at most every 5 s; logs a warning when the charger is pulled."""
+        now = time.monotonic()
+        if self._power_cache is None or now - self._power_cache[0] >= 5.0:
+            p = power_state()
+            was = self._power_cache[1]["on_battery"] if self._power_cache else None
+            if p["on_battery"] and not was:
+                log.warning("the laptop is on battery (%s%%): detection will be 3-5x slower, plug in the charger",
+                            p["battery_percent"])
+            self._power_cache = (now, p)
+        return self._power_cache[1]
 
     def warning_state_json(self) -> dict:
         return {
@@ -271,11 +314,11 @@ class Runtime:
                 # Show only confident objects on the road: no boxes on buildings, fences or
                 # things far off to the side (they never warn anyway). Vehicles on the front
                 # and back cameras use the road model's area when it has a fresh result.
-                vehicle_road = road if t.group == "vehicles" else None
+                vehicle_road = road if t.group in ROAD_MODEL_GROUPS else None
                 if t.conf < s.conf or (t.group in ROAD_INFO_GROUPS and t.conf < s.road_info_min_conf):
                     continue
                 # Traffic lights and signs stand above or beside the road: no road check.
-                if t.group not in ROAD_INFO_GROUPS and not on_road(s, position, box, vehicle_road, now):
+                if t.group not in ROAD_INFO_GROUPS and not on_road(s, position, box, vehicle_road, now, t.group):
                     continue
                 objects.append(
                     {
@@ -319,17 +362,120 @@ class Runtime:
         if changed:
             self._notify_warning_change()
 
+    def update_lane(self, mask) -> str | None:
+        """Lane change check, called from the inference thread with each front road model result.
+        When the car moves into the left or right lane, that side's camera and the back camera are
+        checked: orange "Car on left, stay in lane" if something is there, else (lane_say_clear)
+        blue "Moving into left lane, left is clear". Returns the side, or None."""
+        s = self.settings
+        if not s.lane_check or mask is None or mask.lanes is None:
+            return None
+        mid = (s.lane_band_top + s.lane_band_bottom) / 2
+        lane = _lane_at(s, "front", mid)
+        ref = lane[0] if lane is not None else 0.5  # our car's middle in the front picture (Lane setup)
+        pl = self.pipelines["front"]
+        with pl.lock:
+            side = pl.lanes.update(mask.t, *lane_edges(mask.lanes, ref, s), ref, s)
+        if side is None:
+            return None
+        now = time.time()
+        busy = self.lane_side_busy(side, now)
+        if busy is not None:
+            level, text = "danger", f"{busy} on {side}, stay in lane"
+        elif s.lane_say_clear:
+            level, text = "info", f"Moving into {side} lane, {side} is clear"
+        else:
+            return side
+        with pl.lock:
+            changed = pl.engine.add_warning(LANE_CODES[side], level, text, now)
+        if changed:
+            self._notify_warning_change()
+        return side
+
+    def lane_side_busy(self, side: str, now: float) -> str | None:
+        """Is something in the lane we move into? A car or person within lane_side_m in that side's
+        camera, or a car within lane_back_m behind us in that lane (back camera). Returns what it
+        is ("Car", "Person", "Car behind"), or None when the side looks clear."""
+        s = self.settings
+        pl = self.pipelines[side]
+        with pl.lock:
+            tracks = list(pl.tracker.tracks.values())
+        best = None
+        for tr in tracks:
+            if tr.group not in ("vehicles", "people") or tr.hits < s.confirm_detections:
+                continue
+            if now - tr.last_det_t > s.lane_side_max_age_s or tr.distance_m is None or tr.distance_m > s.lane_side_m:
+                continue
+            if not in_zone(s, side, tr.group, tr.box):
+                continue
+            if best is None or tr.distance_m < best.distance_m:
+                best = tr
+        if best is not None:
+            return "Person" if best.group == "people" else "Car"
+        back = self.pipelines["back"]
+        with back.lock:
+            tracks = list(back.tracker.tracks.values())
+        for tr in tracks:
+            if tr.group != "vehicles" or tr.hits < s.confirm_detections or tr.distance_m is None:
+                continue
+            if now - tr.last_det_t > s.lane_side_max_age_s or tr.distance_m > s.lane_back_m:
+                continue
+            pos = lane_position(s, "back", tr.box)  # -1 / +1 = edges of our lane in the back picture
+            if pos is None:
+                continue
+            # The back camera looks backwards: the car's left side is on the right of its picture
+            # (unless the picture is mirrored).
+            picture_side = "right" if (side == "left") != s.back_picture_mirrored else "left"
+            if (picture_side == "right" and pos > 1) or (picture_side == "left" and pos < -1):
+                return "Car behind"
+        return None
+
+    def report_incident(self, cause: str, detail: dict | None = None) -> None:
+        """Called from the inference thread on a sudden brake or hard jolt. The incident is saved
+        incident_after_s later (so the videos show what followed), on the event loop."""
+        log.info("%s detected (%s); saving in %.0f s", cause, detail, self.settings.incident_after_s)
+        if self.loop is None:
+            return
+        self.loop.call_soon_threadsafe(
+            lambda: self.loop.call_later(self.settings.incident_after_s, self._save_incident, cause, detail)
+        )
+
+    def on_motion(self, position: str, conn: "CameraConn", m: dict) -> bool:
+        """A camera's `motion` message (phase B: phone sensors), on the event loop. Only the front
+        phone's sensors are used. Broken messages are dropped quietly. True if it was used."""
+        from app.core.incidents import parse_motion
+
+        batch = parse_motion(m)
+        if batch is None:
+            return False
+        conn.motion_ts = time.time()
+        infer = getattr(self, "_infer", None)
+        if position != "front" or infer is None or not self.settings.incident_auto:
+            return False
+        infer.motion.offer_sensors(batch)
+        return True
+
+    def _save_incident(self, cause: str, detail: dict | None) -> None:
+        if not self.recorder.save(cause, detail=detail):
+            log.info("%s not saved: nothing recorded, saved a moment ago, or dropped (save in progress)", cause)
+
     def set_board(self, board) -> None:
         """Called from the OCR thread with a confirmed reading. New boards are announced."""
+        from app.core.board_phrases import spoken_phrase
         from app.core.ocr import same_text
 
         self.board = board
         last = self._announced_board
         s = self.settings
-        if last is not None and board.t - last[1] < s.board_repeat_s and same_text(board.text, last[0], s.ocr_same_ratio):
+        say = spoken_phrase(board.text, board.lang, s.ocr_fuzzy_max)
+        # The same board (same words, or the same phrase from a slightly different reading) is not
+        # announced again within board_repeat_s.
+        if last is not None and board.t - last[1] < s.board_repeat_s and (
+            same_text(board.text, last[0], s.ocr_same_ratio) or say == last[2]
+        ):
             return
-        self._announced_board = (board.text, board.t)
-        msg = {"type": "board", "camera": "front", "text": board.text, "lang": board.lang,
+        self._announced_board = (board.text, board.t, say)
+        msg = {"type": "board", "camera": "front", "text": board.text, "lang": board.lang, "say": say,
                "box": list(board.box), "conf": board.conf, "ts": int(board.t * 1000)}
         if self.loop is not None:
             self.loop.call_soon_threadsafe(self.broadcaster.publish_json, msg)

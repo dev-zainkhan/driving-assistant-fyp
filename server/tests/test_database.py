@@ -17,6 +17,7 @@ TABLES = {
     "yolo_classes": 8,  # 6 people/vehicle classes + traffic light + stop sign
     "cameras": 4,
     "warning_areas": 8,
+    "ignore_areas": 0,  # nothing ignored until a region is set
     "incidents": 0,
     "incident_videos": 0,
     "incident_warnings": 0,
@@ -95,7 +96,7 @@ def test_database_refuses_bad_values(db):
         with pytest.raises(sqlite3.IntegrityError):
             con.execute("UPDATE general_settings SET voice_volume = 150")
         with pytest.raises(sqlite3.IntegrityError):
-            con.execute("INSERT INTO cameras VALUES ('top', 5, 1)")
+            con.execute("INSERT INTO cameras (name, checks_per_second, is_on) VALUES ('top', 5, 1)")
 
 
 # ---------------- incidents ----------------

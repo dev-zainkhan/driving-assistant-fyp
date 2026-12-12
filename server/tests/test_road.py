@@ -89,10 +89,39 @@ def test_vehicle_off_the_model_road_does_not_warn():
     assert run_engine(0.15, road) == "none"  # same car at the roadside, off the road
 
 
-def test_people_still_use_their_own_zone():
+def test_people_on_the_model_road_warn_and_people_beside_it_do_not():
     road = lower_half_road()
-    # a person 4 m away, a little left of the road, is still orange (people zone, not road)
-    assert run_engine(0.42, road, cls="person", real_h=1.7, distance=4) == "danger"
+    assert run_engine(0.42, road, cls="person", real_h=1.7, distance=4) == "danger"  # on the road
+    assert run_engine(0.2, road, cls="person", real_h=1.7, distance=4) == "none"  # on the footpath
+
+
+def test_person_ahead_above_the_lane_area_warns_with_the_road_model():
+    """Clean test hezx (1) / wr0x (7): feet at y 0.70, just above the Lane setup area (top 0.725)."""
+    s = Settings()
+    s.zones["front_people"].polygon = [(0.244, 1.0), (0.816, 1.0), (0.576, 0.725), (0.484, 0.725)]
+    g = np.zeros((GRID_H, GRID_W), bool)
+    g[int(0.45 * GRID_H) :, int(0.2 * GRID_W) : int(0.8 * GRID_W)] = True
+    road = RoadMask(grid=g, t=time.time(), polygons=outline(g))
+    person = (0.531, 0.328, 0.612, 0.697)
+    tr, en = CameraTracker(s), WarningEngine("front", s)
+    en.road = road
+    for i in range(4):
+        levels, _ = en.update(tr.update([Detection("person", 0.92, person)], i * 0.05, 1376, 768), time.time())
+    assert next(iter(levels.values())) == "danger"  # 5.9 m ahead, on the road
+    assert on_road(s, "front", person, road, time.time(), "people")
+    # without the road model the Lane setup area decides, as before
+    tr2, en2 = CameraTracker(s), WarningEngine("front", s)
+    for i in range(4):
+        levels, _ = en2.update(tr2.update([Detection("person", 0.92, person)], i * 0.05, 1376, 768), time.time())
+    assert next(iter(levels.values())) == "none"
+
+
+def test_people_window_is_smaller_than_for_cars():
+    s = Settings()
+    road = lower_half_road()
+    feet_left_of_road = (0.26, 0.5, 0.30, 0.8)  # feet at x 0.28, just left of the road edge (x 0.3)
+    assert on_road(s, "front", feet_left_of_road, road, time.time(), "vehicles")
+    assert not on_road(s, "front", feet_left_of_road, road, time.time(), "people")
 
 
 class CarDetector:

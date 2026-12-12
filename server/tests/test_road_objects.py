@@ -25,7 +25,8 @@ def test_flat_ground_distance():
     d = ground_distance_m((0.4, 0.6, 0.6, 0.7), 640, 360, 0.45, 1.3, 70)
     assert 6 < d < 7.5  # bottom 0.25 x 360 = 90 px under the horizon -> 1.3 * 457 / 90 = 6.6 m
     assert ground_distance_m((0.4, 0.3, 0.6, 0.4), 640, 360, 0.45, 1.3, 70) is None  # above the horizon
-    assert flat_horizon(Settings(), "front") == Settings().zones["front_vehicles"].polygon[3][1]
+    assert flat_horizon(Settings(), "front") == 0.45  # its own setting, not the Lane setup top
+    assert flat_horizon(Settings(horizon_y={"front": 0.4, "left": 0.45, "right": 0.45, "back": 0.5}), "back") == 0.5
 
 
 def run(cls, distance=None, label=None, real_h=None, bottom=0.8, cx=0.5, camera="front"):

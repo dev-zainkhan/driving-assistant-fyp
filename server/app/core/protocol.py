@@ -18,10 +18,11 @@ POSITION_INDEX = {p: i for i, p in enumerate(POSITIONS)}
 # Classes reported to clients (phase 1: people and vehicles; phase 3 part 1: traffic lights
 # and stop signs, which the COCO model already knows).
 CLASSES = ("person", "car", "bus", "truck", "motorcycle", "bicycle", "traffic light", "stop sign",
-           "road sign", "pothole", "speed breaker")  # the last three come from our own model
+           "road sign", "pothole", "speed breaker", "rickshaw")  # the last four come from our own model
+# (rickshaw: added 2026-12-09 for the Pakistani frames; found once road_objects.pt is retrained with it)
 # COCO ids for the classes above.
 COCO_IDS = {"person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "truck": 7, "traffic light": 9, "stop sign": 11}
-VEHICLE_CLASSES = frozenset({"car", "bus", "truck", "motorcycle", "bicycle"})
+VEHICLE_CLASSES = frozenset({"car", "bus", "truck", "motorcycle", "bicycle", "rickshaw"})
 # Which row of "Detection & alerts" (object_settings) a class belongs to.
 CLASS_GROUP = {"person": "people", "traffic light": "traffic_lights", "stop sign": "traffic_signs",
                "road sign": "traffic_signs", "pothole": "potholes", "speed breaker": "speed_breakers"}
@@ -46,6 +47,10 @@ WARNING_CODES = {
     "ROAD_SIGN": "Road sign (text = what the sign says, e.g. Speed limit 40)",
     "POTHOLE": "Pothole ahead",
     "SPEED_BREAKER": "Speed breaker ahead",
+    # added 2026-12-10 (still v1): lane change check, front camera. Orange "Car on left, stay in lane"
+    # when that side is not clear; blue "Moving into left lane, left is clear" (setting lane_say_clear).
+    "LANE_LEFT": "Moving into the left lane",
+    "LANE_RIGHT": "Moving into the right lane",
 }
 
 # Camera -> server frame header: version u8, msg_type u8, seq u32, capture_ts f64, reserved u16

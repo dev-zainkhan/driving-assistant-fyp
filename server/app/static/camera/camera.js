@@ -151,6 +151,48 @@
     if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(frameLoop);
   }
 
+  // ---- phase B: the phone's motion sensors and GPS speed (optional, front camera only) ----
+  // Browsers give devicemotion and geolocation only on HTTPS pages (isSecureContext). Without
+  // them nothing is sent and the server keeps using the video alone. Samples use the same clock
+  // as the frames (performance.timeOrigin + ms). Sent every 0.5 s as one small `motion` message.
+  const sensors = { samples: [], speed: null, speedT: null, watch: null, on: false };
+  function onMotion(e) {
+    const a = e.acceleration, g = e.accelerationIncludingGravity;
+    if (!a || a.x == null) return;
+    const row = [performance.timeOrigin + e.timeStamp, a.x, a.y, a.z];
+    if (g && g.x != null) row.push(g.x, g.y, g.z);
+    if (sensors.samples.length < 200) sensors.samples.push(row);
+  }
+  async function startSensors() {
+    if (state.position !== "front" || !window.isSecureContext) return;
+    try {
+      if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) {
+        if ((await DeviceMotionEvent.requestPermission()) !== "granted") return; // iPhone asks once
+      }
+    } catch { return; }
+    if (!state.streaming) return; // stopped while the phone was asking
+    window.addEventListener("devicemotion", onMotion);
+    if (navigator.geolocation) {
+      sensors.watch = navigator.geolocation.watchPosition((p) => {
+        if (p.coords.speed != null) { sensors.speed = p.coords.speed; sensors.speedT = p.timestamp; }
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 0 });
+    }
+    sensors.on = true;
+    state.timers.push(setInterval(() => {
+      const ws = state.ws;
+      if (!ws || ws.readyState !== 1 || (!sensors.samples.length && sensors.speed == null)) return;
+      const m = { type: "motion", samples: sensors.samples };
+      if (sensors.speed != null) { m.speed_mps = sensors.speed; m.speed_t = sensors.speedT; }
+      ws.send(JSON.stringify(m));
+      sensors.samples = []; sensors.speed = null;
+    }, 500));
+  }
+  function stopSensors() {
+    window.removeEventListener("devicemotion", onMotion);
+    if (sensors.watch != null) navigator.geolocation.clearWatch(sensors.watch);
+    sensors.watch = null; sensors.on = false; sensors.samples = []; sensors.speed = null;
+  }
+
   // ---- start / stop ----
   async function start() {
     state.fps = Number($("fps").value) || 30;
@@ -160,8 +202,10 @@
     document.querySelectorAll(".pos").forEach((b) => (b.disabled = true));
     $("file").disabled = true;
     updatePlay();
+    const sensorAsk = startSensors(); // before any await: iPhone allows the question only right after a tap
     try { await video.play(); } catch (e) { msg.textContent = "Cannot play video: " + e.message; stop(); return; }
     connect();
+    await sensorAsk;
     if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(frameLoop);
     else state.timers.push(setInterval(sendFrame, 33));
     let lastCount = 0, lastT = performance.now();
@@ -184,6 +228,7 @@
     state.streaming = false;
     clearTimeout(state.retryTimer);
     state.timers.forEach(clearInterval); state.timers = [];
+    stopSensors();
     if (state.ws) { const ws = state.ws; state.ws = null; try { ws.close(); } catch {} }
     video.pause();
     try { state.wakeLock?.release(); } catch {}

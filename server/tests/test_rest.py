@@ -45,3 +45,22 @@ def test_pages_are_not_cached_but_api_is_untouched():
         assert c.get("/camera/").headers.get("cache-control") == "no-cache"
         assert c.get("/camera/camera.js").headers.get("cache-control") == "no-cache"
         assert "cache-control" not in c.get("/api/health").headers
+
+
+
+def test_health_and_stats_say_if_the_laptop_is_on_battery(monkeypatch):
+    from types import SimpleNamespace
+
+    import psutil
+    from fastapi.testclient import TestClient
+
+    from app.core import runtime as rtmod
+    from app.main import create_app
+
+    monkeypatch.setattr(psutil, "sensors_battery", lambda: SimpleNamespace(percent=86.4, power_plugged=False))
+    assert rtmod.power_state() == {"on_battery": True, "battery_percent": 86}
+    with TestClient(create_app(enable_detector=False)) as c:
+        assert c.get("/api/health").json()["power"] == {"on_battery": True, "battery_percent": 86}
+        assert c.get("/api/status").json()["power"]["on_battery"] is True
+    monkeypatch.setattr(psutil, "sensors_battery", lambda: None)  # a desktop: unknown
+    assert rtmod.power_state() == {"on_battery": None, "battery_percent": None}
