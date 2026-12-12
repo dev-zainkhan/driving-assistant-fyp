@@ -168,3 +168,34 @@ describe("traffic lights and stop signs", () => {
     expect(roadInfoBanner(undefined)).toBeNull();
   });
 });
+
+describe("lane change check", () => {
+  it("shows a red banner when that side is not clear, blue when it is", async () => {
+    const { roadInfoBanner } = await import("./logic");
+    expect(
+      roadInfoBanner({
+        level: "danger",
+        codes: ["LANE_LEFT", "VEHICLE_AHEAD"],
+        text: "Car on left, stay in lane",
+      }),
+    ).toEqual({ kind: "red", title: "Car on left, stay in lane", text: "\u2190 Moving into the left lane" });
+    expect(
+      roadInfoBanner({ level: "info", codes: ["LANE_RIGHT"], text: "Moving into right lane, right is clear" })
+        .kind,
+    ).toBe("blue");
+    // not the most important warning: the usual banner rules
+    expect(
+      roadInfoBanner({ level: "danger", codes: ["RED_LIGHT", "LANE_LEFT"], text: "Red light, stop" }).title,
+    ).toBe("Red light · Stop");
+  });
+
+  it("speaks the blue 'clear' message once, like road information", async () => {
+    const { newVoiceState, nextAnnouncement } = await import("./logic");
+    const st = newVoiceState();
+    const w = {
+      front: { level: "info", codes: ["LANE_RIGHT"], text: "Moving into right lane, right is clear" },
+    };
+    expect(nextAnnouncement(st, w, {}, 100000)).toBe("Moving into right lane, right is clear");
+    expect(nextAnnouncement(st, w, {}, 101000)).toBe(null);
+  });
+});

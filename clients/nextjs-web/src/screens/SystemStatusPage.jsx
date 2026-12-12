@@ -1,3 +1,4 @@
+import { powerWarning } from "@da/client";
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "./common";
@@ -40,10 +41,13 @@ export function SystemStatusPage({ da, go }) {
           ? "Checking…"
           : !serverOk
             ? "Not reachable"
-            : health?.detector === "ready"
-              ? "Model loaded"
-              : `Model ${health?.detector}`,
-      ok: serverOk === null ? null : serverOk && health?.detector === "ready",
+            : health?.detector !== "ready"
+              ? `Model ${health?.detector}`
+              : health?.power?.on_battery
+                ? "Model loaded · on battery, plug in the charger"
+                : "Model loaded",
+      // on battery detection is 3-5x slower: shown as a problem
+      ok: serverOk === null ? null : serverOk && health?.detector === "ready" && !health?.power?.on_battery,
       icon: "server",
     },
     {
@@ -65,6 +69,7 @@ export function SystemStatusPage({ da, go }) {
           </button>
         }
       />
+      {powerWarning(health?.power) && <p className="lp-bad-text">{powerWarning(health?.power)}</p>}
       <div className="lp-grid3">
         {tiles.map((t) => (
           <div key={t.title} className="lp-card lp-tile">

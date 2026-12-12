@@ -20,6 +20,10 @@ export function groupOfCode(code) {
  */
 export function roadInfoBanner(front) {
   const codes = front?.codes ?? [];
+  // Lane change check (2026-12-10): shown in the middle of the screen, where a driver with weak
+  // side vision looks. The server puts it first when it is the most important warning.
+  const lane = laneBanner(front);
+  if (lane) return lane;
   if (codes.includes("RED_LIGHT")) return { kind: "red", title: "Red light · Stop", text: "Wait for green" };
   if (codes.includes("YELLOW_LIGHT")) return { kind: "red", title: "Yellow light", text: "Slow down" };
   if (!codes.length) return null;
@@ -39,13 +43,39 @@ export function roadInfoBanner(front) {
   return null;
 }
 
+const LANE_SIDE = { LANE_LEFT: "left", LANE_RIGHT: "right" };
+
+/**
+ * Banner for the lane change check: red "Car on left, stay in lane" or blue "Moving into left
+ * lane, left is clear". Only when it is the front camera's first (most important) warning.
+ * @param {{level: string, codes: string[], text: string} | undefined} front
+ */
+export function laneBanner(front) {
+  const side = LANE_SIDE[front?.codes?.[0]];
+  if (!side) return null;
+  const arrow = side === "left" ? "\u2190" : "\u2192";
+  return {
+    kind: front.level === "danger" ? "red" : "blue",
+    title: front.text,
+    text: `${arrow} Moving into the ${side} lane`,
+  };
+}
+
 /** Turn "Car on left" into a sentence for speech: "Car on the left". */
 export function spokenText(warning) {
   return warning.text.replace(/ on (left|right)$/, " on the $1").replace(/(\d+) m$/, "$1 metres");
 }
 
 /** Road information is spoken once when it appears even if it is not orange (it is rare). */
-const ALWAYS_SPOKEN = new Set(["STOP_SIGN", "ROAD_SIGN", "SPEED_BREAKER", "POTHOLE", "YELLOW_LIGHT"]);
+const ALWAYS_SPOKEN = new Set([
+  "STOP_SIGN",
+  "ROAD_SIGN",
+  "SPEED_BREAKER",
+  "POTHOLE",
+  "YELLOW_LIGHT",
+  "LANE_LEFT", // lane change check: "Moving into left lane, left is clear" is said too (setting lane_say_clear)
+  "LANE_RIGHT",
+]);
 
 export function newVoiceState() {
   return { active: {}, lastByCode: {}, lastSpokenAt: -Infinity };

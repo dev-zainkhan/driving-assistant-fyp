@@ -9,6 +9,7 @@ import { TapMenu } from "./TapMenu";
 
 const MENU_HIDE_MS = 3000;
 const NOTICE_MS = 6000;
+const CAUSE_TEXT = { sudden_brake: "Sudden brake", hard_jolt: "Hard jolt", saved_by_driver: "Incident" };
 const LONG_PRESS_MS = 1000; // hold the screen this long = save an incident (slide 46 "Saved by driver")
 
 function say(text, settings) {
@@ -41,7 +42,13 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
     try {
       await client.saveIncident("saved_by_driver");
     } catch (e) {
-      setToast(e.message.includes("moment ago") ? "Already saved a moment ago" : `Not saved: ${e.message}`);
+      setToast(
+        e.message.includes("moment ago")
+          ? "Already saved a moment ago"
+          : e.message.includes("in progress")
+            ? "Not saved: another save is still running"
+            : `Not saved: ${e.message}`,
+      );
     }
     setTimeout(() => setToast(null), 2500);
   };
@@ -78,7 +85,7 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
     const off = client.on("board", (m) => {
       setBoard(m);
       const s = client.settings;
-      if (s?.alerts?.sign_boards?.announce) say(m.text.replaceAll(" \u00b7 ", ", "), s);
+      if (s?.alerts?.sign_boards?.announce) say(m.say || m.text.replaceAll(" \u00b7 ", ", "), s); // say = phrase from the server (2026-12-09)
       clearTimeout(hide);
       hide = setTimeout(() => setBoard(null), (s?.board_show_s ?? 5) * 1000);
     });
@@ -96,6 +103,28 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
       say("Incident saved", client.settings);
       clearTimeout(hide);
       hide = setTimeout(() => setNotice(null), NOTICE_MS);
+    });
+    return () => {
+      off();
+      clearTimeout(hide);
+    };
+  }, [client]);
+
+  // Sent at once when an incident is to be saved; the "Incident saved" notice follows when the
+  // videos are written (about 3 minutes, so detection stays fast).
+  useEffect(() => {
+    let hide;
+    const off = client.on("incident_detected", (m) => {
+      const what = CAUSE_TEXT[m.cause] ?? "Incident";
+      setToast(
+        m.status === "dropped"
+          ? `${what} not saved: another save is still running`
+          : m.status === "queued"
+            ? `${what} detected, will be saved after the current one`
+            : `${what} detected, saving…`,
+      );
+      clearTimeout(hide);
+      hide = setTimeout(() => setToast(null), NOTICE_MS);
     });
     return () => {
       off();
@@ -181,6 +210,7 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
       {notice && (
         <IncidentNotice
           cause={notice.cause}
+          peak={notice.peak}
           onOpen={onOpenIncident ? () => onOpenIncident(notice.id) : null}
         />
       )}
