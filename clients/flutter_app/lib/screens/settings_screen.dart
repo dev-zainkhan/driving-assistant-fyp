@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import 'advanced_screen.dart';
 import 'alerts_screen.dart';
 import 'incidents_screen.dart';
+import 'lane_setup_screen.dart';
 import 'setup_screens.dart';
 import 'start_screen.dart';
 import 'status_screen.dart';
@@ -106,6 +107,7 @@ class SettingsScreen extends StatelessWidget {
                           Expanded(
                             child: SectionCard(title: 'System', icon: Icons.dns_outlined, children: [
                               _Row('Vision type', () => _open(context, VisionTypeScreen(session: session))),
+                              _Row('Lane setup', () => _open(context, LaneSetupScreen(client: c))),
                               _Row('System status', () => _open(context, StatusScreen(client: c))),
                               _Row('Advanced', () => _open(context, AdvancedScreen(client: c))),
                               _Row('Saved incidents', () => _open(context, IncidentsScreen(session: session))),

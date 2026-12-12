@@ -39,6 +39,7 @@ class DaClient extends ChangeNotifier {
   final _frames = StreamController<ViewerFrame>.broadcast();
   final _overlays = StreamController<CameraOverlay>.broadcast();
   final _incidents = StreamController<Map<String, dynamic>>.broadcast();
+  final _incidentsDetected = StreamController<Map<String, dynamic>>.broadcast();
   final _boards = StreamController<BoardMessage>.broadcast();
   /// Sign boards read by the server (English or Urdu).
   Stream<BoardMessage> get boards => _boards.stream;
@@ -46,7 +47,23 @@ class DaClient extends ChangeNotifier {
   Stream<CameraOverlay> get overlays => _overlays.stream;
   Stream<Map<String, dynamic>> get incidents => _incidents.stream;
 
+  /// Sent at once when an incident is to be saved (status saving / queued / dropped);
+  /// `incidents` follows when the videos are written (about 3 minutes later).
+  Stream<Map<String, dynamic>> get incidentsDetected => _incidentsDetected.stream;
+
   WebSocketChannel? _ws;
+  String _videoMode = 'auto';
+
+  /// Protocol version the server said in `welcome` (this app speaks [protocolVersion]).
+  int? serverProtocol;
+
+  /// Which video the server sends: 'auto' (only cameras with a warning, the normal view) or
+  /// 'all' (every camera, e.g. while Lane setup shows a camera's picture).
+  void setVideoMode(String mode) {
+    _videoMode = mode;
+    _ws?.sink.add(jsonEncode({'type': 'subscribe', 'video': mode}));
+  }
+
   StreamSubscription? _sub;
   Timer? _retry;
   int _attempt = 0;
@@ -93,7 +110,7 @@ class DaClient extends ChangeNotifier {
     if (_ws != ws) return;
     _attempt = 0;
     _setConnection('open');
-    ws.sink.add(jsonEncode({'type': 'subscribe', 'video': 'auto'}));
+    ws.sink.add(jsonEncode({'type': 'subscribe', 'video': _videoMode}));
     _sub = ws.stream.listen(_handle, onDone: () => _onClosed(ws), onError: (_) => _onClosed(ws));
   }
 
@@ -127,6 +144,8 @@ class DaClient extends ChangeNotifier {
     if (m == null) return;
     switch (m['type']) {
       case 'welcome':
+        serverProtocol = (m['protocol'] as num?)?.toInt();
+        if (serverProtocol != protocolVersion) debugPrint('server speaks protocol $serverProtocol, this app $protocolVersion');
         settings = m['settings'] as Map<String, dynamic>?;
         for (final c in (m['cameras'] as List? ?? const [])) {
           cameras[c['position'] as String] = c['status'] as String;
@@ -147,6 +166,8 @@ class DaClient extends ChangeNotifier {
         _notify();
       case 'incident':
         _incidents.add(m);
+      case 'incident_detected':
+        _incidentsDetected.add(m);
       case 'board':
         _boards.add(BoardMessage.fromJson(m));
       case 'settings':
@@ -232,6 +253,7 @@ class DaClient extends ChangeNotifier {
     _frames.close();
     _overlays.close();
     _incidents.close();
+    _incidentsDetected.close();
     _boards.close();
     super.dispose();
   }

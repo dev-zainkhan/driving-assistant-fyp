@@ -58,7 +58,17 @@ Map<String, dynamic>? parseServerMessage(String text) {
 
 /// One detected object of an `overlay` message. Box is [x1, y1, x2, y2] in 0..1.
 class DetectedObject {
-  DetectedObject({required this.cls, required this.box, required this.level, this.distanceM, this.state, this.label, this.text});
+  DetectedObject({
+      required this.cls,
+      required this.box,
+      required this.level,
+      this.distanceM,
+      this.state,
+      this.label,
+      this.text,
+      this.trackId,
+      this.conf,
+      this.predicted = false});
   final String cls;
   final List<double> box;
   final String level; // none | caution | danger | info
@@ -66,6 +76,9 @@ class DetectedObject {
   final String? state; // traffic light colour: red | yellow | green
   final String? label; // road sign name, e.g. "Speed limit 40"
   final String? text; // sign board text read by OCR
+  final int? trackId; // same object in the next overlays
+  final double? conf;
+  final bool predicted; // the box was moved on by the smoother, not detected in this picture
 
   static DetectedObject fromJson(Map<String, dynamic> j) => DetectedObject(
         cls: j['cls'] as String? ?? '',
@@ -75,6 +88,9 @@ class DetectedObject {
         state: j['state'] as String?,
         label: j['label'] as String?,
         text: j['text'] as String?,
+        trackId: (j['track_id'] as num?)?.toInt(),
+        conf: (j['conf'] as num?)?.toDouble(),
+        predicted: j['predicted'] == true,
       );
 }
 
@@ -89,10 +105,15 @@ String labelFor(DetectedObject o) {
 
 /// A sign board read by OCR (message `board`).
 class BoardMessage {
-  BoardMessage(this.text, this.lang);
+  BoardMessage(this.text, this.lang, [this.say]);
   final String text;
   final String lang; // en | ur
-  static BoardMessage fromJson(Map<String, dynamic> m) => BoardMessage(m['text'] as String? ?? '', m['lang'] as String? ?? 'en');
+  final String? say; // phrase to speak, e.g. "No entry" (absent from older servers)
+  static BoardMessage fromJson(Map<String, dynamic> m) =>
+      BoardMessage(m['text'] as String? ?? '', m['lang'] as String? ?? 'en', m['say'] as String?);
+
+  /// What the voice says: the server's phrase, else the words read.
+  String get spoken => (say != null && say!.isNotEmpty) ? say! : text.replaceAll(' · ', ', ');
 }
 
 /// Banner on the front view (slides 26-28), the same rules as roadInfoBanner() in the React app.
@@ -103,8 +124,21 @@ class InfoBanner {
   final String text;
 }
 
+/// Lane change check (2026-12-10), the same as laneBanner() in react-web/src/logic.js: red when that
+/// side is not clear, blue when it is; only when it is the front camera's first warning.
+InfoBanner? laneBanner(CameraWarning? front) {
+  final codes = front?.codes ?? const <String>[];
+  if (codes.isEmpty) return null;
+  final side = codes.first == 'LANE_LEFT' ? 'left' : codes.first == 'LANE_RIGHT' ? 'right' : null;
+  if (side == null) return null;
+  final arrow = side == 'left' ? '\u2190' : '\u2192';
+  return InfoBanner(front!.level == 'danger' ? 'red' : 'blue', front.text, '$arrow Moving into the $side lane');
+}
+
 InfoBanner? roadInfoBanner(CameraWarning? front) {
   final codes = front?.codes ?? const <String>[];
+  final lane = laneBanner(front);
+  if (lane != null) return lane;
   if (codes.contains('RED_LIGHT')) return const InfoBanner('red', 'Red light · Stop', 'Wait for green');
   if (codes.contains('YELLOW_LIGHT')) return const InfoBanner('red', 'Yellow light', 'Slow down');
   if (codes.isEmpty) return null;
@@ -169,4 +203,36 @@ double roadFocus(Map<String, dynamic>? settings, String position) {
   if (poly == null || poly.length != 4) return 0.5;
   final horizon = ((poly[3] as List)[1] as num).toDouble();
   return (horizon + 1) / 2;
+}
+
+/// Classes that are vehicles (group "vehicles"). rickshaw: our own model (2026-12-09).
+const vehicleClasses = {'car', 'bus', 'truck', 'motorcycle', 'bicycle', 'rickshaw'};
+
+/// Which row of Detection & alerts a class belongs to (same as groupOf in clients/shared).
+String groupOfClass(String cls) {
+  if (cls == 'person') return 'people';
+  if (vehicleClasses.contains(cls)) return 'vehicles';
+  if (cls == 'traffic light') return 'traffic_lights';
+  if (cls == 'stop sign' || cls == 'road sign') return 'traffic_signs';
+  if (cls == 'pothole') return 'potholes';
+  if (cls == 'speed breaker') return 'speed_breakers';
+  return cls;
+}
+
+/// The protocol version this app speaks (docs/protocol.md). Newer servers keep v1 messages.
+const protocolVersion = 1;
+
+/// Short text for what the server measured (`peak` of `incident` / `incident_detected`), or ''.
+String peakText(String? cause, Map? peak) {
+  if (peak == null) return '';
+  final decel = peak['decel_mps2'] as num?;
+  if (cause == 'sudden_brake' && decel != null) {
+    final before = peak['speed_before_kmh'] as num?;
+    return 'Slowed ${decel.toStringAsFixed(1)} m/s²${before != null ? ' from ${before.round()} km/h' : ''}';
+  }
+  final shift = peak['shift'] as num?;
+  if (cause == 'hard_jolt' && shift != null) return 'Picture jumped ${(shift * 100).round()}%';
+  final g = peak['accel_g'] as num?;
+  if (g != null) return '${g.toStringAsFixed(1)} g';
+  return '';
 }

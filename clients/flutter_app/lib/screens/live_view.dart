@@ -32,7 +32,7 @@ class _LiveViewState extends State<LiveView> {
   Map<String, dynamic>? _notice;
   Timer? _menuTimer, _toastTimer, _noticeTimer, _pressTimer;
   bool _pressFired = false;
-  StreamSubscription? _incidentSub, _boardSub;
+  StreamSubscription? _incidentSub, _detectedSub, _boardSub;
   BoardMessage? _board;
   Timer? _boardTimer;
 
@@ -47,12 +47,21 @@ class _LiveViewState extends State<LiveView> {
       _noticeTimer?.cancel();
       _noticeTimer = Timer(const Duration(seconds: 6), () => setState(() => _notice = null));
     });
+    _detectedSub = client.incidentsDetected.listen((m) {
+      const what = {'sudden_brake': 'Sudden brake', 'hard_jolt': 'Hard jolt'};
+      final name = what[m['cause']] ?? 'Incident';
+      _showToast(switch (m['status']) {
+        'dropped' => '$name not saved: another save is still running',
+        'queued' => '$name detected, will be saved after the current one',
+        _ => '$name detected, saving…',
+      });
+    });
     // Slide 27: a sign board read by the server shows as a blue banner, and is read aloud when
     // its row in Detection & alerts has Announce on.
     _boardSub = client.boards.listen((b) {
       final s = client.settings;
       if (((s?['alerts'] as Map?)?['sign_boards'] as Map?)?['announce'] == true) {
-        widget.session.voice.say(b.text.replaceAll(' · ', ', '), s);
+        widget.session.voice.say(b.spoken, s);
       }
       setState(() => _board = b);
       _boardTimer?.cancel();
@@ -69,6 +78,7 @@ class _LiveViewState extends State<LiveView> {
     WakelockPlus.disable();
     client.removeListener(_onClient);
     _incidentSub?.cancel();
+    _detectedSub?.cancel();
     _boardSub?.cancel();
     for (final t in [_menuTimer, _toastTimer, _noticeTimer, _pressTimer, _boardTimer]) {
       t?.cancel();
@@ -88,7 +98,11 @@ class _LiveViewState extends State<LiveView> {
     try {
       await client.saveIncident();
     } on ApiError catch (e) {
-      _showToast(e.message.contains('moment ago') ? 'Already saved a moment ago' : 'Not saved: ${e.message}');
+      _showToast(e.message.contains('moment ago')
+          ? 'Already saved a moment ago'
+          : e.message.contains('in progress')
+              ? 'Not saved: another save is still running'
+              : 'Not saved: ${e.message}');
     }
   }
 
@@ -222,6 +236,7 @@ class _LiveViewState extends State<LiveView> {
                       bottom: 16,
                       right: 16,
                       child: _IncidentNotice(
+                        measured: peakText(_notice!['cause'] as String?, _notice!['peak'] as Map?),
                         onOpen: () => Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => PlaybackScreen(session: widget.session, id: _notice!['id'] as int),
                         )),
@@ -328,8 +343,9 @@ class _StatsBox extends StatelessWidget {
 }
 
 class _IncidentNotice extends StatelessWidget {
-  const _IncidentNotice({required this.onOpen});
+  const _IncidentNotice({required this.onOpen, this.measured = ''});
   final VoidCallback onOpen;
+  final String measured;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -340,9 +356,10 @@ class _IncidentNotice extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.videocam, color: kPrimary),
             const SizedBox(width: 10),
-            const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text('Incident saved', style: TextStyle(fontWeight: FontWeight.w800)),
-              Text('Last 90 s from 4 cameras', style: TextStyle(color: Colors.black54, fontSize: 12)),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              const Text('Incident saved', style: TextStyle(fontWeight: FontWeight.w800)),
+              if (measured.isNotEmpty) Text(measured, style: const TextStyle(fontSize: 12)),
+              const Text('Last 90 s from 4 cameras', style: TextStyle(color: Colors.black54, fontSize: 12)),
             ]),
             TextButton(onPressed: onOpen, child: const Text('View')),
           ]),

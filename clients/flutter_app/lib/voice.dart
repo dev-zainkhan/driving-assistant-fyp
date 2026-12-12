@@ -19,7 +19,10 @@ String? groupOfCode(String code) {
 }
 
 /// Spoken even when not orange (danger): signs, speed breakers, potholes and a yellow light.
-const Set<String> alwaysSpoken = {'STOP_SIGN', 'ROAD_SIGN', 'SPEED_BREAKER', 'POTHOLE', 'YELLOW_LIGHT'};
+const Set<String> alwaysSpoken = {
+  'STOP_SIGN', 'ROAD_SIGN', 'SPEED_BREAKER', 'POTHOLE', 'YELLOW_LIGHT',
+  'LANE_LEFT', 'LANE_RIGHT', // lane change check (2026-12-10): the blue "left is clear" is said too
+};
 
 /// "Car on left, 12 m" -> "Car on the left, 12 metres".
 String spokenText(CameraWarning w) => w.text
