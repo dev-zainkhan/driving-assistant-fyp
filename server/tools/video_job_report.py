@@ -134,7 +134,7 @@ def main(argv: list[str]) -> int:
         return 1
     seen: set[str] = set()
     lines = ["# Processed videos: results", ""]
-    for job in sorted(jobs, key=lambda j: j["name"]):
+    for job in sorted(jobs, key=lambda j: (j["name"], -(j.get("finished") or 0))):  # newest result first
         if job["path"] in seen or not (REPO / job["path"]).is_file():
             continue  # shown already, or the video file was removed
         seen.add(job["path"])

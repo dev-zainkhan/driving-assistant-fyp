@@ -330,4 +330,7 @@ function draw() {
 
 loadServerVideos();
 loadJobs();
+// /camera/?job=<id> opens that result at once (handy for showing a demo).
+const openJob = new URLSearchParams(location.search).get("job");
+if (openJob) showResult(openJob);
 requestAnimationFrame(draw);

@@ -23,8 +23,12 @@ def test_links_show_the_live_camera_page_in_normal_mode_only(capsys, monkeypatch
 
 
 def test_missing_test_videos_fall_back_to_abc():
-    everything = set(helper.TEST_VIDEOS.values())
-    assert helper.pick_videos(everything) == helper.TEST_VIDEOS
+    old = set(helper.TEST_VIDEOS.values())
+    assert helper.pick_videos(old) == helper.TEST_VIDEOS
+    # the phone's road videos win, each at its own camera
+    assert helper.pick_videos(old | set(helper.DEMO_VIDEOS.values())) == helper.DEMO_VIDEOS
+    assert helper.pick_videos(old | {"videos/demo/road_1.mp4"})["front"] == "videos/demo/road_1.mp4"
+    assert helper.pick_videos(old | {"videos/demo/road_1.mp4"})["back"] == "videos/test/back.webm"
     only_abc = helper.pick_videos({"videos/abc.mp4"})
     assert set(only_abc) == {"front", "back", "left", "right"} and set(only_abc.values()) == {"videos/abc.mp4"}
     assert helper.pick_videos(set()) == {}

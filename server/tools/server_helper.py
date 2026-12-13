@@ -22,6 +22,14 @@ PORT = 8000
 BASE = f"http://localhost:{PORT}"
 
 # Backup mode videos for "server.bat test" (paths as GET /api/sources/videos lists them).
+# The road videos from the user's phone (WhatsApp, 2026-12-12) come first, each at its own camera.
+DEMO_VIDEOS = {
+    "front": "videos/demo/road_1.mp4",  # WhatsApp Video 2026-12-12 at 7.48.22 PM
+    "back": "videos/demo/road_2.mp4",  # 7.48.35 PM
+    "right": "videos/demo/road_3.mp4",  # 7.49.00 PM
+    "left": "videos/demo/road_4.mp4",  # 7.49.00 PM (1)
+}
+# The older test videos, used when the demo videos are not there (the GitHub copy has only abc.mp4).
 TEST_VIDEOS = {
     "front": "videos/abc.mp4",
     "back": "videos/test/back.webm",
@@ -107,9 +115,15 @@ def _get(path: str) -> dict:
 
 
 def pick_videos(listed: set[str]) -> dict[str, str]:
-    """TEST_VIDEOS that exist; a missing one is replaced by abc.mp4 (the GitHub copy has only abc.mp4)."""
+    """For each camera its DEMO_VIDEOS road video if it is there, else its TEST_VIDEOS video;
+    a missing one is replaced by abc.mp4 (the GitHub copy has only abc.mp4)."""
     out = {}
+    for pos, path in DEMO_VIDEOS.items():
+        if path in listed:
+            out[pos] = path
     for pos, path in TEST_VIDEOS.items():
+        if pos in out:
+            continue
         if path in listed:
             out[pos] = path
         elif TEST_VIDEOS["front"] in listed:
