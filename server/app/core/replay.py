@@ -75,6 +75,7 @@ class Replay:
                 "level": o.get("level", "none"),
                 "state": o.get("state"),
                 "label": o.get("label"),
+                "text": o.get("text"),  # sign boards: what was read
                 "near": o.get("near"),
             })
         road = a.get("road")

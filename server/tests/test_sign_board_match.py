@@ -61,3 +61,12 @@ def test_other_detections_pass_and_inputs_are_not_changed():
 def test_board_near_sign():
     assert board_near_sign(SIGN, UNDER)
     assert not board_near_sign(SIGN, (0.68, 0.60, 0.78, 0.65))
+
+
+def test_sector_letters_read_as_bars_or_slashes_are_fixed():
+    from app.core.ocr import fix_line
+
+    assert fix_line("|-10,/-11") == "I-10, I-11"
+    assert fix_line("Sectors l-8") == "Sectors I-8"
+    assert fix_line("G-9, F-6") == "G-9, F-6"  # other sector letters are left alone
+    assert fix_line("Lahore 12 km") == "Lahore 12 km"

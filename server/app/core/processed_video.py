@@ -61,7 +61,7 @@ def draw(img: np.ndarray, frame: dict | None, t: float) -> np.ndarray:
         color = LIGHTS.get(o.get("state")) or (
             COLORS["info"] if o["cls"] in INFO_CLASSES else NEAR if o.get("near") else COLORS.get(o["level"], COLORS["none"]))
         cv2.rectangle(img, p1, p2, color, 3 if o["level"] == "danger" else 2)
-        label = (o.get("label") or o["cls"]) + (f" ({o['state']})" if o.get("state") else "")
+        label = (o.get("label") or o["cls"]) + (f" ({o['state']})" if o.get("state") else "")  # Urdu cannot be drawn here
         if o.get("distance_m") is not None:
             label += f" {round(o['distance_m'])} m"
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -76,8 +76,32 @@ def draw(img: np.ndarray, frame: dict | None, t: float) -> np.ndarray:
         bg = COLORS["danger"] if warning["level"] == "danger" else COLORS["caution"] if warning["level"] == "caution" else (253, 197, 147)
         cv2.rectangle(img, (x, 8), (x + tw + 16, 8 + th + 16), bg, -1)
         cv2.putText(img, text, (x + 8, 8 + th + 7), cv2.FONT_HERSHEY_SIMPLEX, scale * 1.3, (17, 17, 17), 2, cv2.LINE_AA)
+    board = frame.get("board")
+    if board and board.get("say"):  # blue banner: the board as English words (its phrase), wrapped to fit
+        fs = scale * 1.1
+        lines = _wrap(f"Board: {board['say']}", fs, w - 32)
+        (_, th), _ = cv2.getTextSize("Ag", cv2.FONT_HERSHEY_SIMPLEX, fs, 2)
+        y0 = 8 + (int(scale * 1.3 * 40) if warning.get("level", "none") != "none" and warning.get("text") else 0)
+        widest = max(cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, fs, 2)[0][0] for line in lines)
+        x = max(4, (w - widest) // 2 - 8)
+        cv2.rectangle(img, (x, y0), (x + widest + 16, y0 + (th + 10) * len(lines) + 8), (235, 99, 37), -1)
+        for i, line in enumerate(lines):
+            cv2.putText(img, line, (x + 8, y0 + (th + 10) * (i + 1)), cv2.FONT_HERSHEY_SIMPLEX, fs, (255, 255, 255), 2, cv2.LINE_AA)
     cv2.putText(img, clock(t), (8, h - 10), cv2.FONT_HERSHEY_SIMPLEX, scale * 1.2, (255, 255, 255), 2, cv2.LINE_AA)
     return img
+
+
+def _wrap(text: str, fs: float, max_w: int) -> list[str]:
+    """Split a banner text into lines no wider than max_w pixels."""
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and cv2.getTextSize(trial, cv2.FONT_HERSHEY_SIMPLEX, fs, 2)[0][0] > max_w:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + ([cur] if cur else [])
 
 
 def objects_at(frames: list[dict], i: int, t: float) -> dict | None:
@@ -99,14 +123,21 @@ def objects_at(frames: list[dict], i: int, t: float) -> dict | None:
 
 
 def announcements(events: list[dict], s: dict) -> list[tuple[float, str]]:
-    """When each urgent warning is said, with the same calm rules as the apps."""
+    """When each urgent warning is said, with the same calm rules as the apps. Sign boards are
+    said (their phrase) when Detection and alerts > Sign boards > announce is on."""
     out: list[tuple[float, str]] = []
     last = -1e9
     said: dict[str, float] = {}
+    boards_on = bool(((s.get("alerts") or {}).get("sign_boards") or {}).get("announce"))
     for e in sorted(events, key=lambda e: e["t"]):
-        if e["level"] != "danger":
+        if e.get("kind") == "board":
+            if not boards_on or not e.get("say"):
+                continue
+            t, text = e["t"], e["say"]
+        elif e["level"] != "danger":
             continue
-        t, text = e["t"], e["text"]
+        else:
+            t, text = e["t"], e["text"]
         if t - last < s.get("voice_gap_s", 4) or t - said.get(text, -1e9) < s.get("voice_repeat_s", 15):
             continue
         out.append((t, text))

@@ -240,3 +240,54 @@ def test_without_ffmpeg_the_chosen_video_is_sent_as_pictures(tmp_path, monkeypat
         assert r == {"started": ["left"], "uploaded": ["back"]}
         c.put("/api/playlist", json={"back": None})  # no video for a camera: it stops
         assert "back" not in rt.replays and "back" not in c.get("/api/sources/files").json()["running"]
+
+
+class FakeBoardReader:
+    """The live board reader's model, faked: a board high up in every picture."""
+
+    ready, failed = True, False
+
+    def __init__(self):
+        self.reads = 0
+
+    def read_lines(self, img):
+        self.reads += 1
+        h, w = img.shape[:2]
+        return [([(0.1 * w, 0.1 * h), (0.6 * w, 0.1 * h), (0.6 * w, 0.2 * h), (0.1 * w, 0.2 * h)], "9th Avenue", 0.9),
+                ([(0.1 * w, 0.22 * h), (0.6 * w, 0.22 * h), (0.6 * w, 0.3 * h), (0.1 * w, 0.3 * h)], "|-10,/-11", 0.9)]
+
+
+def test_processing_reads_sign_boards_on_the_front_camera(tmp_path):
+    """2026-12-13: boards are read during video processing (front camera), shown as an object
+    and a frame `board`, and listed once as an event (to show and say)."""
+    from app.core.video_jobs import VideoJobs
+
+    (tmp_path / "videos").mkdir()
+    write_video(tmp_path / "videos" / "front.avi", seconds=2.0)
+    s = Settings(ocr_fps=2)
+    jobs = VideoJobs(lambda: s, tmp_path, tmp_path / "results")
+    reader = FakeBoardReader()
+    job = jobs.add("videos/front.avi")
+    run_all(jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None, board_reader=reader))
+    res = jobs.result(job.id)
+    assert reader.reads >= 3  # about 2 per second of video
+    boards = [e for e in res["events"] if e.get("kind") == "board"]
+    assert len(boards) == 1 and boards[0]["say"] == "9th Avenue, I-10, I-11"  # said once, I-10 fixed
+    shown = [f for f in res["frames"] if f.get("board")]
+    assert shown and any(o["cls"] == "sign board" and o["text"] == "9th Avenue · I-10, I-11" for o in shown[-1]["objects"])
+    # the back camera does not read boards (like live)
+    job2 = jobs.add("videos/front.avi", "back")
+    run_all(jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None, board_reader=reader))
+    assert not [e for e in jobs.result(job2.id)["events"] if e.get("kind") == "board"]
+
+
+def test_jobs_wait_while_the_board_reader_loads(tmp_path):
+    from app.core.video_jobs import VideoJobs
+
+    (tmp_path / "videos").mkdir()
+    write_video(tmp_path / "videos" / "front.avi", seconds=0.5)
+    jobs = VideoJobs(lambda: Settings(), tmp_path, tmp_path / "results")
+    job = jobs.add("videos/front.avi")
+    loading = SimpleNamespace(detector=FakeDetector(), road_segmenter=None,
+                              board_reader=SimpleNamespace(ready=False, failed=False))
+    assert jobs.step(loading) is False and job.status == "queued"  # waits: its result would miss boards

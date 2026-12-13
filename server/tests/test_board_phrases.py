@@ -150,3 +150,16 @@ def test_fuzzy_can_be_switched_off():
 
 def test_urdu_is_not_fuzzy():
     assert spoken_phrase("داخلا ممنوع", "ur") == "Urdu sign board"
+
+
+def test_urdu_board_with_english_lines_says_the_english():
+    """2026-12-13, Islamabad photo: the voice said "Urdu sign board" although English was read."""
+    from app.core.board_phrases import english_part
+
+    text = "9th ایونیوا · 9th Avenue · زیرولوائنٹ"
+    assert english_part(text) == "9th Avenue"  # "9th" alone is inside "9th Avenue"
+    assert spoken_phrase(text, "ur") == "9th Avenue"
+    assert spoken_phrase("زیرو پوائنٹ · Zero Point · Sectors I-10, I-11", "ur") == "Zero Point, Sectors I-10, I-11"
+    assert spoken_phrase("ماڈل ٹاؤن", "ur") == "Urdu sign board"  # no English: as before
+    board = "9th ایونیوا · 9th Avenue · Zero Point · Sectors · I-10, I-11"  # the photo, read from a video
+    assert spoken_phrase(board, "ur") == "9th Avenue, Zero Point, Sectors, I-10, I-11"

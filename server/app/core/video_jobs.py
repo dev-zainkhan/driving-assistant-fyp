@@ -27,8 +27,10 @@ from typing import Callable
 
 import cv2
 
+from app.core.board_phrases import spoken_phrase
 from app.core.lights import light_colour
 from app.core.night import enhance, is_dark
+from app.core.ocr import board_from_lines, same_text
 from app.core.protocol import POSITIONS, group_of
 from app.core.road_objects import ground_distance_m
 from app.core.tracker import CameraTracker
@@ -39,7 +41,7 @@ log = logging.getLogger("da.video_jobs")
 DEFAULT_CAMERA = "front"  # a video whose camera is not given and not in its name
 FRAMES_PER_STEP = 4  # checked pictures per call, so live cameras never wait long
 MIN_SHOWN = 3  # an object counts in the summary once it was shown in this many checked pictures
-RESULT_VERSION = 3  # bump when the result format or the processing changes (old results are redone)
+RESULT_VERSION = 6  # 4-6: sign boards are read on the front camera, up to 6 lines (2026-12-13). bump when the result format or the processing changes (old results are redone)
 CAMERA_IN_NAME = re.compile(r"(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)", re.IGNORECASE)
 
 
@@ -120,6 +122,12 @@ class _Run:
         self.events: list[dict] = []
         self.shown: Counter = Counter()  # track id -> checked pictures it was shown in
         self.seen: dict[str, set[int]] = {}  # class -> track ids shown in at least MIN_SHOWN pictures
+        # sign boards (front camera, read with the live board reader's model)
+        self.ocr_due = 0.0
+        self.board_prev = None  # last reading, for confirming (same text twice in a row)
+        self.board = None  # (Board, phrase) shown for board_show_s
+        self.board_t = 0.0
+        self.board_said = None  # (text, t, phrase) of the last announced board
 
     def close(self) -> None:
         self.cap.release()
@@ -205,8 +213,18 @@ class VideoJobs:
             return any(j.status in ("queued", "running") for j in self.jobs.values())
 
     # ---------------- inference thread side ----------------
+    def _ocr_loading(self, rt) -> bool:
+        """Is the sign board reader still loading? Then new jobs wait, so their result has boards."""
+        boards = self._settings().alerts.get("sign_boards")
+        if boards is not None and not boards.detect:
+            return False
+        reader = getattr(rt, "board_reader", None)
+        return reader is not None and not reader.ready and not reader.failed
+
     def step(self, rt) -> bool:
         """Check a few pictures of the oldest waiting job. Returns False when there is nothing to do."""
+        if self._run is None and self._ocr_loading(rt):
+            return False
         if self._run is None and not self._start_next():
             return False
         if self._run is None:
@@ -286,6 +304,7 @@ class VideoJobs:
             run.engine.road = run.road
         tracks = run.tracker.update(dets, t, w, h)
         levels, changed = run.engine.update(tracks, t)
+        board_now = self._read_board(rt, run, img, dets, t, w, h)
         road = auto_road(s, run.camera, run.road, t)
         objects = []
         for tr in tracks:
@@ -313,9 +332,14 @@ class VideoJobs:
                 "label": tr.label,
                 "near": near,
             })
+        if board_now is not None:
+            b, _ = board_now
+            objects.append({"id": -1, "cls": "sign board", "conf": b.conf, "box": list(b.box), "distance_m": None,
+                            "level": "info", "state": None, "label": None, "near": None, "text": b.text})
         st = run.engine.state
         run.frames.append({
             "t": round(t, 3),
+            "board": {"text": board_now[0].text, "say": board_now[1]} if board_now is not None else None,
             "objects": objects,
             "warning": {"level": st.level, "codes": list(st.codes), "text": st.text},
             "road": road.polygons if road is not None else None,
@@ -323,6 +347,32 @@ class VideoJobs:
         # A new line only when a warning starts or its level changes (not when only the distance does).
         if changed and st.level != "none":
             run.events.append({"t": round(t, 2), "level": st.level, "text": st.text})
+
+    def _read_board(self, rt, run: _Run, img, dets, t: float, w: int, h: int):
+        """Sign boards on the front camera, like live (app/core/ocr.py): read ocr_fps times per second
+        of video, reported when read the same way twice in a row, shown for board_show_s, and an
+        event (to show and say) when it is new. Returns (Board, phrase) while one is shown."""
+        s = self._settings()
+        reader = getattr(rt, "board_reader", None)
+        boards = s.alerts.get("sign_boards")
+        if (run.camera == "front" and reader is not None and reader.ready and s.ocr_fps > 0 and t >= run.ocr_due
+                and (boards is None or boards.detect)):
+            run.ocr_due = t + 1.0 / s.ocr_fps
+            vehicles = [d.box for d in dets if group_of(d.cls) == "vehicles"]
+            board = board_from_lines(reader.read_lines(img), w, h, vehicles, s.ocr_min_conf, s.ocr_min_height, t)
+            prev, run.board_prev = run.board_prev, board
+            if board is not None and prev is not None and same_text(board.text, prev.text, s.ocr_same_ratio):
+                say = spoken_phrase(board.text, board.lang, s.ocr_fuzzy_max)
+                run.board, run.board_t = (board, say), t
+                last = run.board_said
+                if last is None or t - last[1] >= s.board_repeat_s or not (
+                        same_text(board.text, last[0], s.ocr_same_ratio) or say == last[2]):
+                    run.board_said = (board.text, t, say)
+                    run.events.append({"t": round(t, 2), "level": "info", "text": f"Sign board: {say}", "kind": "board",
+                                       "say": say, "board": board.text})
+        if run.board is not None and t - run.board_t <= s.board_show_s:
+            return run.board
+        return None
 
     def _finish(self, job: VideoJob | None) -> None:
         run, self._run = self._run, None

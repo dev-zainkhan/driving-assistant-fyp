@@ -211,7 +211,7 @@ class Settings(BaseModel):
     night_gamma: float = 1.8
     # Sign boards, English and Urdu (app/core/ocr.py, EasyOCR in its own thread, front camera).
     ocr_fps: float = 1.0  # pictures read per second
-    ocr_top: float = 0.7  # read only the top part of the picture (boards; the road and number plates are below)
+    ocr_top: float = 0.9  # read only the top part of the picture (boards; number plates are below). 0.7 until 2026-12-13: cut off low boards
     ocr_min_conf: float = 0.4  # lines read less surely than this are ignored
     ocr_min_height: float = 0.03  # text smaller than this share of the picture height is ignored
     ocr_same_ratio: float = 0.7  # two readings this similar count as the same board (confirmed)

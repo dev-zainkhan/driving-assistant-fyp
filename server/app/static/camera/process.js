@@ -379,7 +379,12 @@ function soundTick() {
   const v = $("video");
   const now = v.currentTime;
   if (lastT >= 0 && now >= lastT && !v.paused && soundOn && result) {
-    for (const e of result.events) if (e.level === "danger" && e.t > lastT && e.t <= now) announce(e.text, e.t);
+    const boards = settings?.alerts?.sign_boards?.announce === true; // Detection and alerts > Sign boards
+    for (const e of result.events) {
+      if (e.t <= lastT || e.t > now) continue;
+      if (e.level === "danger") announce(e.text, e.t);
+      else if (e.kind === "board" && boards && e.say) announce(e.say, e.t);
+    }
   }
   lastT = now;
 }
@@ -535,7 +540,7 @@ function draw() {
     ctx.strokeStyle = color;
     ctx.lineWidth = o.level === "danger" ? 4 : o.level === "caution" ? 3 : 2;
     ctx.strokeRect(ox + x1 * w, oy + y1 * h, (x2 - x1) * w, (y2 - y1) * h);
-    let label = o.label || o.cls;
+    let label = o.label || o.text || o.cls; // sign boards: what was read
     if (o.state) label += ` (${o.state})`;
     if (o.distance_m != null) label += ` ${Math.round(o.distance_m)} m`;
     const tw = ctx.measureText(label).width + 8;
@@ -552,6 +557,10 @@ function draw() {
     banner.hidden = false;
     banner.textContent = warning.text;
     banner.style.background = warning.level === "danger" ? COLORS.danger : warning.level === "caution" ? COLORS.caution : "#93c5fd";
+  } else if (frame?.board) {
+    banner.hidden = false; // blue: a sign board, as English words
+    banner.textContent = `Board: ${frame.board.say || frame.board.text}`;
+    banner.style.background = "#93c5fd";
   } else banner.hidden = true;
 }
 

@@ -182,11 +182,31 @@ def table_phrase(text: str, lang: str = "en", fuzzy_max: int = 2) -> str | None:
     return None
 
 
+def _is_urdu(word: str) -> bool:
+    return any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" for ch in word)
+
+
+def english_part(text: str) -> str:
+    """The English lines of a board (Urdu words left out; a line inside another one dropped):
+    "9th ایونیو · 9th Avenue · زیرو پوائنٹ" -> "9th Avenue". Empty if there is no English."""
+    parts = []
+    for line in text.split("·"):
+        words = [w for w in line.split() if not _is_urdu(w)]
+        part = " ".join(words).strip()
+        if sum(ch.isalnum() for ch in part) >= 3 and any(ch.isalpha() for ch in part):  # "I-10, I-11" counts
+            parts.append(part)
+    low = [p.lower() for p in parts]
+    keep = [p for i, p in enumerate(parts) if not any(i != j and low[i] in low[j] for j in range(len(parts)))]
+    return " · ".join(dict.fromkeys(keep))
+
+
 def spoken_phrase(text: str, lang: str = "en", fuzzy_max: int = 2) -> str:
-    """The phrase to speak for a board. Rules for both languages are tried (boards often mix them)."""
+    """The phrase to speak for a board. Rules for both languages are tried (boards often mix them).
+    No rule: an Urdu board with English lines says those (2026-12-13), only Urdu: "Urdu sign board"."""
     phrase = table_phrase(text, lang, fuzzy_max)
     if phrase is not None:
         return phrase
     if lang == "ur":
-        return "Urdu sign board"
+        english = english_part(text)
+        return _plain(english) if english else "Urdu sign board"
     return _plain(text)

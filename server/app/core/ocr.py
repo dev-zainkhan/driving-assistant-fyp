@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ log = logging.getLogger("da.ocr")
 
 OCR_DIR = WEIGHTS_DIR / "easyocr"
 LANGS = ["ur", "en"]
+MAX_LINES = 6  # lines kept per board (3 until 2026-12-13: stacked boards lost "Sectors I-10, I-11")
 
 
 @dataclass
@@ -60,13 +62,23 @@ def same_text(a: str, b: str, ratio: float) -> bool:
     return difflib.SequenceMatcher(None, a[: len(short)], b[: len(short)]).ratio() >= max(ratio, 0.85)
 
 
+_SECTOR = re.compile(r"(?<![A-Za-z0-9])[|/lI!]\s*-\s*(\d{1,2})(?!\d)")
+
+
+def fix_line(text: str) -> str:
+    """Common OCR slips on Pakistani boards: an "I" read as | / l ! before a sector number
+    ("|-10,/-11" -> "I-10, I-11"), and no space after a comma."""
+    text = _SECTOR.sub(r"I-\1", text)
+    return re.sub(r",(?=\S)", ", ", text)
+
+
 def board_from_lines(lines, w: int, h: int, vehicle_boxes, min_conf: float, min_height: float, t: float) -> Board | None:
     """Keep good lines (sure, big enough, not on a vehicle) and join them into one board.
 
     `lines` is EasyOCR's output: [(4 corner points in pixels, text, confidence), ...]."""
     kept = []
     for pts, text, conf in lines:
-        text = text.strip()
+        text = fix_line(text.strip())
         if conf < min_conf or sum(ch.isalnum() for ch in text) < 2:
             continue
         xs = [p[0] for p in pts]
@@ -81,7 +93,7 @@ def board_from_lines(lines, w: int, h: int, vehicle_boxes, min_conf: float, min_
     if not kept:
         return None
     kept.sort()  # top to bottom
-    kept = kept[:3]
+    kept = kept[:MAX_LINES]
     text = " · ".join(k[4] for k in kept)
     box = (min(k[1] for k in kept), min(k[0] for k in kept), max(k[3] for k in kept), max(k[2] for k in kept))
     conf = float(np.mean([k[5] for k in kept]))
@@ -101,6 +113,7 @@ class BoardReader(threading.Thread):
         self._cv = threading.Condition()
         self._halt = False
         self._prev: Board | None = None  # last run's reading, for confirming
+        self._read_lock = threading.Lock()  # the live reader and video processing share the model
         self.ready = False
         self.failed = False
         self.last_ms = 0.0
@@ -145,12 +158,18 @@ class BoardReader(threading.Thread):
             except Exception:
                 log.exception("reading a sign board failed; continuing")
 
+    def read_lines(self, img: np.ndarray):
+        """EasyOCR's lines for the top `ocr_top` of a picture (any thread; one read at a time)."""
+        h = img.shape[0]
+        top = img[: max(1, int(h * self.settings.ocr_top))]  # boards are up; the road and number plates are below
+        with self._read_lock:
+            return self._reader.readtext(top)
+
     def read_once(self, img: np.ndarray, vehicle_boxes, t: float) -> Board | None:
         s = self.settings
         t0 = time.perf_counter()
         h, w = img.shape[:2]
-        top = img[: max(1, int(h * s.ocr_top))]  # boards are up; the road and number plates are below
-        lines = self._reader.readtext(top)
+        lines = self.read_lines(img)
         self.last_ms = (time.perf_counter() - t0) * 1000
         board = board_from_lines(lines, w, h, vehicle_boxes, s.ocr_min_conf, s.ocr_min_height, t)
         prev, self._prev = self._prev, board

@@ -453,6 +453,8 @@ class Database:
             con.execute("UPDATE object_settings SET phase = 1 WHERE phase = 3")
             # 2026-12-09: a board is not repeated within 25 s (was 20). Only the old default is moved.
             con.execute("UPDATE advanced_settings SET value = 25 WHERE name = 'board_repeat_s' AND value = 20")
+            # 2026-12-13: boards are read from the top 90% (was 70%: the lower lines were cut off).
+            con.execute("UPDATE advanced_settings SET value = 0.9 WHERE name = 'ocr_top' AND value = 0.7")
 
     # ---------------- settings: Settings -> rows ----------------
     def _write(self, con: sqlite3.Connection, s: Settings, overwrite: bool) -> None:
