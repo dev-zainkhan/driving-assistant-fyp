@@ -209,6 +209,8 @@ class VideoJobs:
         """Check a few pictures of the oldest waiting job. Returns False when there is nothing to do."""
         if self._run is None and not self._start_next():
             return False
+        if self._run is None:
+            return True  # that job could not start (e.g. its file is gone): it is marked failed
         job = self.get(self._run_id)
         try:
             for _ in range(FRAMES_PER_STEP):

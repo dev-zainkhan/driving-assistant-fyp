@@ -22,6 +22,9 @@ describe("slot visibility (constant layout)", () => {
     expect(slotShowsVideo("back", undefined)).toBe(false);
     expect(slotShowsVideo("right", w("caution"))).toBe(true);
     expect(slotShowsVideo("back", w("danger"))).toBe(true);
+    // show_all_cameras (2026-12-13): every camera always shows its picture
+    expect(slotShowsVideo("left", w("none"), true)).toBe(true);
+    expect(slotShowsVideo("back", undefined, true)).toBe(true);
   });
 });
 

@@ -26,6 +26,7 @@ function brightness(bitmap, probe) {
  *            (the road, from Lane setup), see roadFocus() in @da/client
  *   showRoad: draw the road area the server found (overlay.road), default true
  *   demo:    { pill, objects } from demo.js, drawn on top (front slot only)
+ *   allCameras: show the picture all the time (server setting show_all_cameras)
  * children: banners shown at the top left, under the warning pill.
  */
 export function CameraSlot({ client, position, status, warning, zones, view, children }) {
@@ -33,7 +34,7 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
   const demo = view?.demo;
   const [isDark, setIsDark] = useState(false);
   const night = view?.night === "on" || (view?.night === "auto" && isDark) || !!demo?.night;
-  const showVideo = (status === "online" && slotShowsVideo(position, warning)) || !!demo;
+  const showVideo = (status === "online" && slotShowsVideo(position, warning, view?.allCameras)) || !!demo;
   const state = useRef({});
   state.current = {
     showVideo,

@@ -155,6 +155,7 @@ class _LiveViewState extends State<LiveView> {
                 night: night,
                 zones: _zonesFor(p),
                 showRoad: s?['show_road'] != false,
+                allCameras: s?['show_all_cameras'] == true,
                 extra: p == 'front' && info != null ? _SignBanner(info) : null,
               );
           return Listener(

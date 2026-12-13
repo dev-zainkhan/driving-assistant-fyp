@@ -12,7 +12,10 @@ const NEAR_COLOR = "#ef4444"; // things closer than their show distance (Advance
 const CAMERAS = ["front", "back", "left", "right"];
 const cameraIn = (name) => (name.toLowerCase().match(/(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)/) || [])[1];
 let jobs = [];
+let videos = []; // GET /api/sources/videos
+let playlist = null; // GET /api/playlist
 let pollTimer = null;
+let playlistTimer = null;
 let result = null; // the result being shown
 let resultJobId = null;
 
@@ -41,29 +44,145 @@ function clock(t) {
 
 // ---------------- lists ----------------
 async function loadServerVideos() {
-  const box = $("serverVideos");
   try {
-    const { videos } = await api("/api/sources/videos");
-    box.replaceChildren();
-    if (!videos.length) box.append(el("div", { class: "muted" }, "No videos in the server's videos folder."));
-    for (const v of videos) {
-      const pick = el("select", { class: "small", title: "Which camera filmed it" });
-      for (const c of CAMERAS) pick.append(el("option", { value: c }, c));
-      pick.value = cameraIn(v.name) || "front";
-      box.append(
-        el(
-          "div",
-          { class: "item" },
-          el("div", { class: "grow" }, el("div", { class: "name" }, v.name), el("div", { class: "muted" }, `${v.path} · ${v.size_mb} MB`)),
-          pick,
-          el("button", { class: "small", onclick: () => startJob(v.path, true, pick.value) }, "Process"),
-        ),
-      );
-    }
+    ({ videos } = await api("/api/sources/videos"));
+    // backup videos first, then the newest uploads
+    videos.sort((a, b) => (b.path.startsWith("videos/backup/") - a.path.startsWith("videos/backup/")) || b.name.localeCompare(a.name));
+    renderVideos();
+    renderPlaylist();
   } catch (e) {
-    box.replaceChildren(el("div", { class: "error" }, `Could not list the videos: ${e.message}`));
+    $("serverVideos").replaceChildren(el("div", { class: "error" }, `Could not list the videos: ${e.message}`));
   }
 }
+
+/** The newest job of this video as this camera (jobs are newest first). */
+function jobFor(path, camera) {
+  return jobs.find((j) => j.path === path && (j.camera || "front") === camera);
+}
+
+const picked = {}; // path -> camera chosen in the Videos list (kept across refreshes)
+
+function renderVideos() {
+  const box = $("serverVideos");
+  box.replaceChildren();
+  if (!videos.length) box.append(el("div", { class: "muted" }, "No videos in the server's videos folder."));
+  for (const v of videos) {
+    const pick = el("select", { class: "small", title: "Which camera filmed it" });
+    for (const c of CAMERAS) pick.append(el("option", { value: c }, c));
+    pick.value = picked[v.path] || cameraIn(v.name) || "front";
+    const status = el("div", { class: "muted" });
+    const show = () => {
+      const j = jobFor(v.path, pick.value);
+      status.textContent = !j
+        ? `${v.size_mb} MB · not processed as ${pick.value} yet`
+        : j.status === "done"
+          ? `${v.size_mb} MB · processed as ${pick.value} ✓`
+          : j.status === "failed"
+            ? `failed: ${j.error || "?"}`
+            : j.status === "queued"
+              ? `waiting to be processed as ${pick.value}…`
+              : `processing as ${pick.value}… ${Math.round(j.progress * 100)}%`;
+    };
+    pick.addEventListener("change", () => {
+      picked[v.path] = pick.value;
+      show();
+    });
+    show();
+    const backup = v.path.startsWith("videos/backup/");
+    box.append(
+      el(
+        "div",
+        { class: "item" },
+        el(
+          "div",
+          { class: "grow" },
+          el("div", { class: "name" }, v.name, backup ? el("span", { class: "cam" }, "backup") : null),
+          status,
+        ),
+        pick,
+        el("button", { class: "small", onclick: () => startJob(v.path, false, pick.value) }, "Process"),
+      ),
+    );
+  }
+}
+
+// ---------------- cameras in the app (PUT /api/playlist) ----------------
+async function loadPlaylist() {
+  try {
+    playlist = await api("/api/playlist");
+    renderPlaylist();
+    const busy = Object.values(playlist.cameras).some((c) => ["queued", "running", "starting", "waiting"].includes(c.state));
+    clearTimeout(playlistTimer);
+    if (busy) playlistTimer = setTimeout(loadPlaylist, 1500);
+  } catch (e) {
+    $("playlist").replaceChildren(el("div", { class: "error" }, `Could not read the cameras: ${e.message}`));
+  }
+}
+
+const STATE_WORDS = {
+  playing: "plays in the app ✓",
+  starting: "processed, starting…",
+  running: "processing…",
+  queued: "waiting to be processed…",
+  waiting: "waiting…",
+  failed: "could not be processed",
+  off: "off",
+};
+
+function renderPlaylist() {
+  const box = $("playlist");
+  if (!playlist || box.querySelector("select:focus")) return; // never redraw under the user's finger
+  box.replaceChildren();
+  if (!playlist.enabled) box.append(el("div", { class: "error" }, "Playing chosen videos is switched off (Advanced > Video files)."));
+  for (const cam of CAMERAS) {
+    const c = playlist.cameras[cam];
+    const pick = el("select", { class: "small", "data-camera": cam });
+    pick.append(el("option", { value: "" }, "Off (no video)"));
+    const paths = new Set(videos.map((v) => v.path));
+    if (c.path && !paths.has(c.path)) pick.append(el("option", { value: c.path }, `${c.path.split("/").pop()} (missing)`));
+    for (const v of videos) pick.append(el("option", { value: v.path }, v.path.startsWith("videos/backup/") ? `${v.name} (backup)` : v.name));
+    pick.value = c.path || "";
+    const pct = c.state === "running" ? ` ${Math.round(c.progress * 100)}%` : "";
+    box.append(
+      el(
+        "div",
+        { class: "item" },
+        el("div", { class: "grow" }, el("div", { class: "name" }, cam[0].toUpperCase() + cam.slice(1)),
+          el("div", { class: `state ${c.state}` }, (STATE_WORDS[c.state] || c.state) + pct + (c.error ? `: ${c.error}` : ""))),
+        pick,
+      ),
+    );
+  }
+}
+
+async function savePlaylist(body) {
+  $("playlistNote").textContent = "Saving…";
+  try {
+    playlist = await api("/api/playlist", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    $("playlistNote").textContent =
+      "Saved. Each chosen video is processed first (if it is not yet, as that camera), then it plays in the app.";
+    renderPlaylist();
+    loadJobs();
+    loadPlaylist();
+  } catch (e) {
+    $("playlistNote").textContent = `Could not save: ${e.message}`;
+  }
+}
+
+$("savePlaylist").addEventListener("click", () => {
+  const body = {};
+  for (const s of $("playlist").querySelectorAll("select[data-camera]")) body[s.dataset.camera] = s.value || null;
+  savePlaylist(body);
+});
+
+$("useBackup").addEventListener("click", () => {
+  const b = playlist?.backup || {};
+  savePlaylist(Object.fromEntries(CAMERAS.map((c) => [c, b[c] || null])));
+});
 
 async function loadJobs() {
   try {
@@ -76,6 +195,7 @@ async function loadJobs() {
         ? "The server is still loading its models. Videos will be processed in a moment."
         : `The detector is ${body.detector}: videos cannot be processed now.`;
     renderJobs();
+    renderVideos();
     const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
     clearTimeout(pollTimer);
     if (busy || body.detector !== "ready") pollTimer = setTimeout(loadJobs, 1000);
@@ -166,15 +286,15 @@ async function uploadAll(files, camera) {
     $("uploadBar").style.width = "0%";
     try {
       const body = await uploadOne(file, camera);
+      picked[body.path] = camera;
       done++;
-      await startJob(body.path, false, camera);
     } catch (e) {
       $("uploadText").textContent = `Upload of ${file.name} failed: ${e.message}`;
       return;
     }
   }
   $("uploadText").textContent =
-    `Uploaded the ${camera} video. The server processes it now; see "Processed videos". Upload the other cameras too.`;
+    `Uploaded the ${camera} video. Press "Process" next to it in "Videos", then choose it in "Cameras in the app".`;
   loadServerVideos();
 }
 
@@ -437,6 +557,7 @@ function draw() {
 
 loadServerVideos();
 loadJobs();
+loadPlaylist();
 // /camera/?job=<id> opens that result at once (handy for showing a demo).
 const openJob = new URLSearchParams(location.search).get("job");
 if (openJob) showResult(openJob);

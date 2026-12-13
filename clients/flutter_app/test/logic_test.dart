@@ -38,6 +38,7 @@ void main() {
     expect(slotShowsVideo('front', const CameraWarning()), isTrue);
     expect(slotShowsVideo('left', const CameraWarning()), isFalse);
     expect(slotShowsVideo('left', const CameraWarning(level: 'caution')), isTrue);
+    expect(slotShowsVideo('left', const CameraWarning(), true), isTrue); // show_all_cameras
   });
 
   test('missing camera sentence', () {

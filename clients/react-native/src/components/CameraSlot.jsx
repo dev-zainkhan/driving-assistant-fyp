@@ -16,7 +16,8 @@ import { WarningPill } from "./WarningPill";
  * itself is not brightened here; the server's night vision still helps detection.
  */
 export function CameraSlot({ client, position, status, warning, settings, night, children, style }) {
-  const showVideo = status === "online" && slotShowsVideo(position, warning);
+  const showVideo =
+    status === "online" && slotShowsVideo(position, warning, settings?.show_all_cameras === true);
   const [uri, setUri] = useState(null);
   const [overlay, setOverlay] = useState(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

@@ -159,25 +159,18 @@ def auto_road(settings: Settings, camera: str, road, now: float):
 # Groups the road model decides for (front/back cameras): is it on the road or not?
 ROAD_MODEL_GROUPS = frozenset({"vehicles", "people"})
 
-CAR_BOXES = frozenset({"car", "bus", "truck"})
-BIKE_BOXES = frozenset({"motorcycle", "bicycle"})
+BOX_BY_DISTANCE = frozenset({"vehicles", "people", "potholes", "speed_breakers"})
 
 
 def near_flag(settings: Settings, cls: str, group: str, distance_m: float | None) -> bool | None:
-    """Is this thing close enough for a box? True: closer than its show distance (the apps draw it
-    red). False: farther, or too small to measure: not sent unless `show_far`. None: things whose
-    box does not depend on distance (traffic lights, signs, sign boards)."""
-    if cls in CAR_BOXES:
-        limit = settings.show_car_m
-    elif cls in BIKE_BOXES:
-        limit = settings.show_bike_m
-    elif cls == "person":
-        limit = settings.show_person_m
-    elif group in ("potholes", "speed_breakers") and group in settings.alerts:
-        limit = settings.alerts[group].alert_at_m * settings.caution_factor
-    else:
+    """Is this thing close enough for a box? True: within the alert distance set for it in the app
+    (Detection and alerts: Vehicles 20 m covers cars, buses, trucks, motorcycles and bicycles;
+    People 6 m; Potholes; Speed breakers), drawn red. False: farther, or too small to measure:
+    not sent unless `show_far`. None: things whose box does not depend on distance (traffic
+    lights, signs, sign boards)."""
+    if group not in BOX_BY_DISTANCE or group not in settings.alerts:
         return None
-    return distance_m is not None and distance_m <= limit
+    return distance_m is not None and distance_m <= settings.alerts[group].alert_at_m
 
 
 def on_auto_road(settings: Settings, road, box, group: str = "vehicles") -> bool:

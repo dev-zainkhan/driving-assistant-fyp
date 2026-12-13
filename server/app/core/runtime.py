@@ -153,6 +153,7 @@ class Runtime:
         # camera -> app.core.replay.Replay: an uploaded, processed video playing as that camera
         # with its saved boxes (no detection on that camera meanwhile).
         self.replays: dict[str, Any] = {}
+        self.playlist_jobs: dict[str, str] = {}  # camera -> id of the job of its chosen video
 
     # ---------------- lifecycle ----------------
     async def start(self) -> None:
@@ -167,7 +168,8 @@ class Runtime:
             self._infer.start()
         self._stats_task = asyncio.create_task(self._stats_loop())
         log.info("runtime started (detector=%s)", self.enable_detector)
-        self.replay_uploads()
+        if self.enable_detector:  # without a detector (tests) nothing could be processed
+            self.apply_playlist()
 
     async def stop(self) -> None:
         if self.file_sources:
@@ -202,7 +204,9 @@ class Runtime:
         return "online" if self.cameras[position] is not None else "offline"
 
     def camera_active(self, position: str) -> bool:
-        return self.pipelines[position].engine.state.level in ("caution", "danger")
+        """Does a viewer in "auto" mode get this camera's video? With show_all_cameras (default
+        since 2026-12-13) every camera always plays; otherwise only while it warns (slides)."""
+        return self.settings.show_all_cameras or self.pipelines[position].engine.state.level in ("caution", "danger")
 
     def status_json(self) -> dict:
         cams = {}
@@ -296,35 +300,76 @@ class Runtime:
     def new_session_id() -> str:
         return uuid.uuid4().hex[:8]
 
-    # ---------------- uploaded videos as cameras (app/core/replay.py) ----------------
-    def uploads(self) -> dict[str, Any]:
-        """camera -> newest uploaded video file (Path) for it."""
-        from app.config import UPLOADS_DIR
-        from app.core.replay import newest_uploads
+    # ---------------- chosen videos as cameras (app/core/playlist.py, app/core/replay.py) ----------------
+    def playlist(self) -> dict[str, str | None]:
+        from app.config import PLAYLIST_FILE
+        from app.core.playlist import load_playlist
 
-        return newest_uploads(UPLOADS_DIR)
+        return load_playlist(PLAYLIST_FILE, self.video_jobs.repo_dir)
 
-    def replay_uploads(self) -> list[str]:
-        """Process (or reuse the saved result of) the newest uploaded video of every camera; each
-        plays as its camera once its result is ready. Returns the cameras that have one."""
+    def set_playlist(self, changes: dict[str, str | None]) -> dict[str, str | None]:
+        """Save a new choice (only the cameras given change) and apply it. Event loop."""
+        from app.config import PLAYLIST_FILE
+        from app.core.playlist import save_playlist
+
+        for cam, path in changes.items():
+            if path:
+                self.video_jobs.file_for(path)  # ValueError if it is not a video in videos/
+        pl = {**self.playlist(), **changes}
+        save_playlist(PLAYLIST_FILE, pl)
+        self.apply_playlist(pl)
+        return pl
+
+    def apply_playlist(self, playlist: dict[str, str | None] | None = None) -> None:
+        """Process (or reuse the saved result of) each camera's chosen video with the settings of
+        now, as that camera; each plays once its result is ready. A camera with no video is
+        stopped. Event loop."""
         if not self.settings.replay_uploads:
-            return []
-        cams = []
-        for cam, file in self.uploads().items():
+            return
+        pl = playlist if playlist is not None else self.playlist()
+        for cam in POSITIONS:
+            path = pl.get(cam)
+            if not path:
+                self.playlist_jobs.pop(cam, None)
+                if self.file_sources is not None and cam in self.file_sources.sources:
+                    self.file_sources.stop(cam)
+                continue
             try:
-                self.video_jobs.add(file.relative_to(self.video_jobs.repo_dir).as_posix(), cam)
-                cams.append(cam)
+                job = self.video_jobs.add(path, cam)
             except ValueError as e:
-                log.warning("uploaded video %s: %s", file.name, e)
-        return cams
+                log.warning("chosen video for the %s camera: %s", cam, e)
+                continue
+            self.playlist_jobs[cam] = job.id
+            if job.status == "done":
+                asyncio.ensure_future(self.start_replay(job.id))
+
+    def playlist_status(self) -> dict:
+        """For the /camera page: each camera's chosen video and whether it is processed / playing."""
+        from app.core.playlist import backup_videos
+
+        pl = self.playlist()
+        cams = {}
+        for cam in POSITIONS:
+            path = pl.get(cam)
+            job = self.video_jobs.get(self.playlist_jobs.get(cam, ""))
+            if not path:
+                state = "off"
+            elif job is None or job.path != path:
+                state = "waiting"
+            elif job.status == "done":
+                rp = self.replays.get(cam)
+                state = "playing" if rp is not None and rp.job_id == job.id else "starting"
+            else:
+                state = job.status  # queued | running | failed
+            cams[cam] = {"path": path, "state": state, "progress": round(job.progress, 3) if job else 0.0,
+                         "job": job.id if job else None, "error": job.error if job else None}
+        return {"enabled": self.settings.replay_uploads, "cameras": cams,
+                "backup": backup_videos(self.video_jobs.repo_dir)}
 
     def _video_done(self, job) -> None:
-        """A video's result is ready (any thread). The newest upload of a camera starts playing as it."""
-        if not self.settings.replay_uploads or self.loop is None or not job.path.startswith("videos/uploads/"):
+        """A video's result is ready (any thread). If it is a camera's chosen video, it plays."""
+        if not self.settings.replay_uploads or self.loop is None or self.playlist_jobs.get(job.camera) != job.id:
             return
-        newest = self.uploads().get(job.camera)
-        if newest is None or newest.name != job.name:
-            return  # an older upload: a newer one is (or will be) playing
         self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.start_replay(job.id)))
 
     async def start_replay(self, job_id: str) -> bool:
@@ -336,6 +381,8 @@ class Runtime:
         result = self.video_jobs.result(job_id) if job else None
         if job is None or result is None or self.file_sources is None:
             return False
+        if self.playlist_jobs.get(job.camera) != job_id:
+            return False  # another video was chosen meanwhile
         cur = self.cameras[job.camera]
         if cur is not None and cur.source != "file":
             log.info("not playing %s: a phone is live on the %s camera", job.name, job.camera)
@@ -346,7 +393,7 @@ class Runtime:
         s = self.settings
         replay = Replay.from_result(job.camera, job_id, result, s.stream_width, s.stream_height)
         await self.file_sources.start({job.camera: job.path}, replays={job.camera: replay})
-        log.info("playing uploaded %s as the %s camera (saved boxes)", job.name, job.camera)
+        log.info("playing %s as the %s camera (processed, saved boxes)", job.name, job.camera)
         return True
 
     def replay_overlay(self, position: str, seq: int, video_t: float) -> dict:

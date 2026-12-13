@@ -3,7 +3,7 @@ import os
 import time
 
 from app.core.distance import estimate_distance_m, focal_px
-from app.core.replay import Replay, fit_transform, newest_uploads, upload_camera
+from app.core.replay import Replay, fit_transform
 from app.core.video_jobs import camera_from_name
 from app.core.warnings import near_flag
 from app.models.schemas import Settings
@@ -19,13 +19,15 @@ def test_focal_length_uses_the_long_side_of_the_picture():
     assert abs(land - port) < 0.01
 
 
-def test_only_near_things_get_a_box():
-    s = Settings(show_car_m=20, show_bike_m=15, show_person_m=12)
-    assert near_flag(s, "car", "vehicles", 19) is True
-    assert near_flag(s, "truck", "vehicles", 21) is False
-    assert near_flag(s, "motorcycle", "vehicles", 16) is False
-    assert near_flag(s, "motorcycle", "vehicles", 14) is True
-    assert near_flag(s, "person", "people", 13) is False
+def test_boxes_use_the_alert_distances_set_in_the_app():
+    s = Settings()
+    s.alerts["vehicles"].alert_at_m = 19
+    s.alerts["people"].alert_at_m = 6
+    assert near_flag(s, "car", "vehicles", 18.9) is True
+    assert near_flag(s, "truck", "vehicles", 19.5) is False
+    assert near_flag(s, "motorcycle", "vehicles", 15) is True
+    assert near_flag(s, "person", "people", 6.5) is False
+    assert near_flag(s, "person", "people", 5.5) is True
     assert near_flag(s, "car", "vehicles", None) is False  # too small to measure = far
     assert near_flag(s, "traffic light", "traffic_lights", 50) is None  # not by distance
 
@@ -33,21 +35,23 @@ def test_only_near_things_get_a_box():
 def test_camera_from_the_file_name():
     assert camera_from_name("2026-12-13_140909_back_clip.mp4") == "back"
     assert camera_from_name("left.webm") == "left"
+    assert camera_from_name("Front.mp4") == "front"
     assert camera_from_name("road_1.mp4") is None
     assert camera_from_name("frontage.mp4") is None
-    assert upload_camera("2026-12-13_140909_right_x.mp4") == "right"
-    assert upload_camera("2026-12-13_140909_clip_front.mp4") is None  # only right after the time
 
 
-def test_newest_upload_of_each_camera(tmp_path):
-    old = tmp_path / "2026-12-13_100000_front_a.mp4"
-    new = tmp_path / "2026-12-13_110000_front_b.mp4"
-    back = tmp_path / "2026-12-13_100000_back_c.mp4"
-    for f in (old, new, back):
-        f.write_bytes(b"x")
-    os.utime(old, (time.time() - 100, time.time() - 100))
-    (tmp_path / "2026-12-13_100000_d.mp4").write_bytes(b"x")  # no camera: not used
-    assert newest_uploads(tmp_path) == {"front": new, "back": back}
+def test_playlist_defaults_to_the_backup_videos(tmp_path):
+    from app.core.playlist import backup_videos, load_playlist, save_playlist
+
+    (tmp_path / "videos" / "backup").mkdir(parents=True)
+    for cam in ("front", "left"):
+        (tmp_path / "videos" / "backup" / f"{cam}.mp4").write_bytes(b"x")
+    assert backup_videos(tmp_path) == {"front": "videos/backup/front.mp4", "left": "videos/backup/left.mp4"}
+    file = tmp_path / "my_playlist.json"  # not the conftest one
+    assert load_playlist(file, tmp_path) == {"front": "videos/backup/front.mp4", "back": None,
+                                             "left": "videos/backup/left.mp4", "right": None}
+    save_playlist(file, {"front": None, "back": "videos/uploads/a.mp4"})
+    assert load_playlist(file, tmp_path) == {"front": None, "back": "videos/uploads/a.mp4", "left": None, "right": None}
 
 
 def test_fit_transform_portrait_into_landscape_stream():

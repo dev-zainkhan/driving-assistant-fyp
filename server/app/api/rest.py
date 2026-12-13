@@ -225,9 +225,13 @@ def create_sample_incident(request: Request, body: dict[str, Any] | None = None)
     cause = (body or {}).get("cause", "sudden_brake")
     if cause not in ("sudden_brake", "hard_jolt", "saved_by_driver"):
         raise _bad("INVALID_CAUSE", "cause must be sudden_brake, hard_jolt or saved_by_driver")
-    # WebM (VP8): browsers can play it in the incident playback screen
-    sources = {cam: VIDEOS_DIR / "test" / f"{cam}.webm" for cam in POSITIONS}
-    sources = {cam: src for cam, src in sources.items() if src.is_file()}
+    # WebM test videos if there, else the backup videos (H.264 MP4); browsers play both
+    sources = {}
+    for cam in POSITIONS:
+        for src in (VIDEOS_DIR / "test" / f"{cam}.webm", VIDEOS_DIR / "backup" / f"{cam}.mp4"):
+            if src.is_file():
+                sources[cam] = src
+                break
     length_s = 90
     if "front" in sources:
         cap = cv2.VideoCapture(str(sources["front"]))
@@ -242,8 +246,8 @@ def create_sample_incident(request: Request, body: dict[str, Any] | None = None)
     folder.mkdir(parents=True, exist_ok=True)
     videos = {}
     for cam, src in sources.items():
-        shutil.copyfile(src, folder / f"{cam}.webm")
-        videos[cam] = f"{iid}/{cam}.webm"
+        shutil.copyfile(src, folder / f"{cam}{src.suffix}")
+        videos[cam] = f"{iid}/{cam}{src.suffix}"
     picture = None
     if "front" in sources:
         cap = cv2.VideoCapture(str(sources["front"]))
@@ -289,15 +293,16 @@ def file_sources_status(request: Request) -> dict:
 
 @router.post("/sources/files")
 async def start_file_sources(request: Request, body: dict[str, str], backup: bool = False) -> dict:
-    """Play server videos as cameras. `?backup=true` (test mode): only for cameras that have no
-    uploaded video; those play their newest upload with its saved boxes instead (app/core/replay.py)."""
+    """Play server videos as cameras, live (detection runs on them). `?backup=true`: only for
+    cameras that have no video chosen on /camera (those play it processed, app/core/playlist.py)."""
     bad = [k for k in body if k not in POSITIONS]
     if bad:
         raise HTTPException(400, detail={"code": "BAD_POSITION", "message": f"unknown positions: {bad}"})
     if not body:
         raise HTTPException(400, detail={"code": "EMPTY", "message": "give at least one position: path"})
     rt = _rt(request)
-    uploaded = rt.replay_uploads() if backup else []
+    pl = rt.playlist() if backup and rt.settings.replay_uploads else {}
+    uploaded = [cam for cam, path in pl.items() if path]
     wanted = {pos: path for pos, path in body.items() if pos not in uploaded}
     try:
         started = await rt.file_sources.start(wanted) if wanted else []
@@ -312,7 +317,33 @@ def stop_file_sources(request: Request) -> dict:
     return {"stopped": True, "positions": stopped}
 
 
-# ---------------- whole video files (page /camera/process.html, app/core/video_jobs.py) ----------------
+# ---------------- which video plays as which camera (page /camera, app/core/playlist.py) ----------------
+@router.get("/playlist")
+def get_playlist(request: Request) -> dict:
+    """Each camera's chosen video (or null = off), whether it is processed / playing, and the
+    backup videos."""
+    return _rt(request).playlist_status()
+
+
+@router.put("/playlist")
+async def put_playlist(request: Request, body: dict[str, Any]) -> dict:
+    """Choose videos: {"front": "videos/uploads/...mp4", "left": null, ...} (cameras not given keep
+    theirs). Each is processed with the settings of now as its camera, then plays in the apps.
+    async on purpose: starting a camera happens on the event loop."""
+    bad = [k for k in body if k not in POSITIONS]
+    if bad:
+        raise _bad("BAD_POSITION", f"unknown cameras: {bad}")
+    if any(v is not None and not isinstance(v, str) for v in body.values()):
+        raise _bad("BAD_PATH", "give a video path from the videos folder, or null")
+    rt = _rt(request)
+    try:
+        rt.set_playlist({cam: (path or None) for cam, path in body.items()})
+    except ValueError as e:
+        raise _bad("NOT_FOUND", str(e), 404)
+    return rt.playlist_status()
+
+
+# ---------------- whole video files (page /camera, app/core/video_jobs.py) ----------------
 def _safe_video_name(name: str, camera: str | None = None) -> str:
     """A safe file name for an uploaded video: letters, digits, dot, dash and underscore only.
     With a camera it goes after the time: 2026-12-13_140909_back_clip.mp4 (app/core/replay.py)."""

@@ -70,7 +70,7 @@ PATCH errors (status 400): `UNKNOWN_SETTING`, `UNKNOWN_OBJECT`, `NOT_EDITABLE` (
 | --- | --- | --- | --- | --- |
 | `GET /api/sources/videos` | Video files in the `videos/` folder (path, name, size) | `list_videos()` | `listVideos()` | Backup mode panel (`BackupMode.jsx`), React Native settings, video processing page ("Videos on the server") |
 | `GET /api/sources/files` | Which cameras are playing a server video now | `file_sources_status()` | `getFileSources()` | Backup mode panel |
-| `POST /api/sources/files` | Start videos as cameras: `{"front": "videos/demo/road_1.mp4", "back": "videos/demo/road_2.mp4"}`. With `?backup=true` only on cameras that have no uploaded video (those play their upload) | `start_file_sources()` | `startFileSources(files)` | Backup mode panel, `start_test_server.bat` (with `backup=true`) |
+| `POST /api/sources/files` | Start videos as live cameras (detection runs on them): `{"front": "videos/backup/front.mp4"}`. With `?backup=true` only on cameras that have no video chosen on /camera | `start_file_sources()` | `startFileSources(files)` | Backup mode panel |
 | `DELETE /api/sources/files` | Stop all server videos | `stop_file_sources()` | `stopFileSources()` | Backup mode panel |
 
 ### 2.5 Whole video processing (the /camera page)
@@ -78,7 +78,9 @@ PATCH errors (status 400): `UNKNOWN_SETTING`, `UNKNOWN_OBJECT`, `NOT_EDITABLE` (
 | API | What it does | Server function | Client function | Used where |
 | --- | --- | --- | --- | --- |
 | `PUT /api/videos/upload?name=clip.mp4&camera=back` | Upload one whole video for one camera; the request body is the raw file. Saved in `videos/uploads/` with the camera in its name (limit `video_upload_max_mb`, 500 MB) | `upload_video()` | `uploadOne()` in `process.js` | Video processing page, "Front / Back / Left / Right video" buttons |
-| `POST /api/videos/jobs` | Process a video as a camera: `{"path": "videos/demo/road_1.mp4", "camera": "front"}`. The same file, camera and settings are not processed twice. When the newest upload of a camera is done, it plays in the apps as that camera with the saved boxes | `add_video_job()` | `startJob()` in `process.js` | "Process" button (with a camera list); after each upload |
+| `POST /api/videos/jobs` | Process a video as a camera: `{"path": "videos/backup/front.mp4", "camera": "front"}`. The same file, camera and settings are not processed twice | `add_video_job()` | `startJob()` in `process.js` | "Process" button in "Videos" (with a camera list) |
+| `GET /api/playlist` | Which video plays as which camera in the apps, whether it is processed / playing, and the 4 backup videos | `get_playlist()` | `loadPlaylist()` in `process.js` | "Cameras in the app" |
+| `PUT /api/playlist` | Choose videos: `{"front": "videos/uploads/...mp4", "left": null}` (null = that camera off). Each is processed first as that camera with the settings of now, then plays in the apps with its saved boxes | `put_playlist()` | `savePlaylist()` in `process.js` | "Save and play", "Use the 4 backup videos" |
 | `GET /api/videos/jobs` | All jobs (queued, running, done, failed) with progress and summary | `list_video_jobs()` | `loadJobs()` in `process.js` | "Processed videos" list; `server/tools/video_job_report.py` |
 | `GET /api/videos/jobs/{id}` | One job and its progress (0 to 1) | `get_video_job()` | `waitAndShow()` in `process.js` | Progress while a video is being checked |
 | `GET /api/videos/jobs/{id}/result` | Boxes and warnings for every checked picture, the warning list (`events`) and the English report | `video_job_result()` | `showResult()` in `process.js` | Result player; `video_job_report.py` (picture sheets) |

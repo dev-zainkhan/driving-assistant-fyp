@@ -334,15 +334,15 @@ class Settings(BaseModel):
     video_job_fps: float = Field(10, gt=0, le=30)  # pictures checked per second of video
     video_job_max_s: float = Field(600, gt=0, le=3600)  # longer videos are cut here
     video_upload_max_mb: float = Field(500, gt=0, le=4000)  # biggest video a phone may upload
-    # Boxes (2026-12-13): only things closer than these get a box (red in the apps); farther ones
-    # are not sent at all, so no white boxes on far things. show_far = True shows them again.
+    # Boxes (2026-12-13): only things within the alert distance set in Detection and alerts get a
+    # box (red in the apps); farther ones are not sent at all. show_far = True shows them again.
     show_far: bool = False
-    show_car_m: float = Field(20, gt=0, le=100)  # car, bus, truck
-    show_bike_m: float = Field(15, gt=0, le=100)  # motorcycle, bicycle
-    show_person_m: float = Field(12, gt=0, le=100)
-    # Uploaded videos (with their camera), once processed, play in the apps as that camera with
-    # the saved boxes; the server's own videos are only the backup for cameras without one.
+    # The video chosen for each camera on /camera (backup videos by default) is processed first,
+    # then plays in the apps as that camera with the saved boxes (app/core/playlist.py).
     replay_uploads: bool = True
+    # Every camera's picture always shows (2026-12-13, asked by the team). False: side and back
+    # slots stay black unless their camera warns (the slides).
+    show_all_cameras: bool = True
 
 
 IncidentCause = Literal["sudden_brake", "hard_jolt", "saved_by_driver"]  # slide 46

@@ -59,12 +59,12 @@ def main() -> None:
     copy_file(TEMPLATES / "gitignore.txt", ".gitignore")
     copy_file(TEMPLATES / "AGENTS.md", ".github/copilot-instructions.md")  # GitHub Copilot reads this file
 
-    # videos: the 640x360 copy of abc.mp4 (made by backup mode) and the four test videos
-    cached = sorted((ROOT / "server/data/video_cache").glob("abc-*-640x360.mp4"))
-    if cached:
-        copy_file(cached[-1], "videos/abc.mp4")
-    for cam in ("front", "left", "right", "back", "board_demo"):
-        copy_file(ROOT / f"videos/test/{cam}.webm", f"videos/test/{cam}.webm")
+    # videos: the four backup videos (2026-12-13; the old abc.mp4 and test videos were removed),
+    # so every team laptop plays them when nothing else is chosen on /camera
+    for cam in ("front", "back", "left", "right"):
+        src = ROOT / f"videos/backup/{cam}.mp4"
+        if src.is_file():
+            copy_file(src, f"videos/backup/{cam}.mp4")
 
     ignored = {".git", ".venv", "node_modules", ".next"}
     files = [p for p in OUT.rglob("*") if p.is_file() and not ignored & set(p.parts)]

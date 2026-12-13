@@ -186,6 +186,7 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
               night,
               focusY: focusFor(p),
               showRoad: settings?.show_road !== false,
+              allCameras: settings?.show_all_cameras === true,
               demo: p === "front" ? demoView : null,
             }}
             zones={

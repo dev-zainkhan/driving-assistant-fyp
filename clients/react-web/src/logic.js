@@ -1,6 +1,10 @@
 /** FR-V3: front always shows video; other slots only while their camera warns. */
-export function slotShowsVideo(position, warning) {
-  if (position === "front") return true;
+/**
+ * Does this slot show its picture? Front always; with the server setting show_all_cameras (default
+ * since 2026-12-13) every camera always; otherwise side and back only while they warn (slides).
+ */
+export function slotShowsVideo(position, warning, allCameras = false) {
+  if (position === "front" || allCameras) return true;
   return warning?.level === "caution" || warning?.level === "danger";
 }
 

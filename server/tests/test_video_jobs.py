@@ -157,9 +157,9 @@ def test_rest_upload_job_result_and_file(tmp_path, monkeypatch):
         assert c.put("/api/videos/upload?name=b.avi", content=data).status_code == 413
 
 
-def test_upload_for_a_camera_is_processed_as_it_and_then_plays_as_it(tmp_path, monkeypatch):
-    """2026-12-13: the camera is kept in the upload's name, the job uses that camera's rules, and
-    once processed the video plays as that camera with its saved boxes (no detection on it)."""
+def test_chosen_video_is_processed_as_its_camera_and_then_plays_as_it(tmp_path, monkeypatch):
+    """2026-12-13: the camera is kept in the upload's name; a video chosen for a camera on /camera
+    (PUT /api/playlist) is processed as that camera and then plays as it with its saved boxes."""
     from app.sources import file_source
 
     app = create_app(enable_detector=False)
@@ -168,6 +168,7 @@ def test_upload_for_a_camera_is_processed_as_it_and_then_plays_as_it(tmp_path, m
     rt.video_jobs.repo_dir = tmp_path
     rt.video_jobs.results_dir = tmp_path / "results"
     monkeypatch.setattr("app.config.UPLOADS_DIR", tmp_path / "videos" / "uploads")
+    monkeypatch.setattr("app.config.PLAYLIST_FILE", tmp_path / "playlist.json")
     monkeypatch.setattr(rest, "REPO_DIR", tmp_path)
     monkeypatch.setattr(file_source, "REPO_DIR", tmp_path)
     data = write_video(tmp_path / "clip.avi", seconds=0.5).read_bytes()
@@ -178,6 +179,10 @@ def test_upload_for_a_camera_is_processed_as_it_and_then_plays_as_it(tmp_path, m
         job = c.post("/api/videos/jobs", json={"path": up["path"]}).json()
         assert job["camera"] == "back"  # read from the file name
         assert c.post("/api/videos/jobs", json={"path": up["path"], "camera": "roof"}).status_code == 400
+        assert c.get("/api/playlist").json()["cameras"]["back"]["state"] == "off"  # no backup videos here
+        assert c.put("/api/playlist", json={"back": "videos/none.mp4"}).status_code == 404
+        st = c.put("/api/playlist", json={"back": up["path"]}).json()
+        assert st["cameras"]["back"]["state"] in ("queued", "running", "waiting")
         run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
         res = c.get(f"/api/videos/jobs/{job['id']}/result").json()
         assert res["camera"] == "back" and "(back camera)" in res["summary"]["lines"][0]
@@ -186,7 +191,11 @@ def test_upload_for_a_camera_is_processed_as_it_and_then_plays_as_it(tmp_path, m
                 break
             time.sleep(0.05)
         assert "back" in rt.replays and c.get("/api/sources/files").json()["running"] == {"back": up["name"]}
-        # test mode's server videos: not on the camera that has an uploaded video
-        demo = write_video(tmp_path / "videos" / "demo.avi", seconds=0.5)
+        assert c.get("/api/playlist").json()["cameras"]["back"]["state"] == "playing"
+        # live server videos with backup=true: not on the camera that has a chosen video
+        write_video(tmp_path / "videos" / "demo.avi", seconds=0.5)
         r = c.post("/api/sources/files?backup=true", json={"back": "videos/demo.avi", "left": "videos/demo.avi"}).json()
-        assert r == {"started": ["left"], "uploaded": ["back"]} and demo.is_file()
+        assert r == {"started": ["left"], "uploaded": ["back"]}
+        # no video for a camera: it stops
+        c.put("/api/playlist", json={"back": None})
+        assert "back" not in rt.replays and "back" not in c.get("/api/sources/files").json()["running"]

@@ -72,6 +72,18 @@ String? nextAnnouncement(
 }
 
 /// Text to speech on the phone (Android TTS engine).
+/// Short beep before a spoken warning (setting "Beep"): Android's ToneGenerator in MainActivity.kt.
+/// Falls back to the system alert sound where that channel is missing.
+const MethodChannel _beepChannel = MethodChannel('da/beep');
+
+Future<void> beep(double volume) async {
+  try {
+    await _beepChannel.invokeMethod('beep', {'volume': volume});
+  } catch (_) {
+    await SystemSound.play(SystemSoundType.alert);
+  }
+}
+
 class Voice {
   final FlutterTts _tts = FlutterTts();
   final VoiceState state = VoiceState();
@@ -91,7 +103,7 @@ class Voice {
     final sentence =
         nextAnnouncement(state, warnings, settings, _clock.elapsedMilliseconds.toDouble(), busy: _speaking);
     if (sentence == null) return;
-    if (settings?['beep'] ?? true) await SystemSound.play(SystemSoundType.alert);
+    if (settings?['beep'] ?? true) await beep(((settings?['volume'] as num?) ?? 0.85).toDouble());
     await say(sentence, settings);
   }
 

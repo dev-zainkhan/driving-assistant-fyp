@@ -22,13 +22,10 @@ def test_links_show_the_live_camera_page_in_normal_mode_only(capsys, monkeypatch
     assert "192.168.1.5:8000" in out.split("TYPE THIS IN THE APPS")[1]
 
 
-def test_missing_test_videos_fall_back_to_abc():
-    old = set(helper.TEST_VIDEOS.values())
-    assert helper.pick_videos(old) == helper.TEST_VIDEOS
-    # the phone's road videos win, each at its own camera
-    assert helper.pick_videos(old | set(helper.DEMO_VIDEOS.values())) == helper.DEMO_VIDEOS
-    assert helper.pick_videos(old | {"videos/demo/road_1.mp4"})["front"] == "videos/demo/road_1.mp4"
-    assert helper.pick_videos(old | {"videos/demo/road_1.mp4"})["back"] == "videos/test/back.webm"
-    only_abc = helper.pick_videos({"videos/abc.mp4"})
-    assert set(only_abc) == {"front", "back", "left", "right"} and set(only_abc.values()) == {"videos/abc.mp4"}
-    assert helper.pick_videos(set()) == {}
+def test_playlist_in_plain_words():
+    status = {"cameras": {"front": {"path": "videos/backup/front.mp4", "state": "playing"},
+                          "back": {"path": "videos/uploads/x_back.mp4", "state": "running"},
+                          "left": {"path": None, "state": "off"}, "right": {"path": "videos/backup/right.mp4", "state": "queued"}}}
+    lines = helper.playlist_lines(status)
+    assert lines[0] == "front: front.mp4 plays" and "being processed" in lines[1]
+    assert lines[2] == " left: off (no video chosen)" and "waits to be processed" in lines[3]

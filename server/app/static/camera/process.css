@@ -34,6 +34,11 @@ button:disabled { opacity: 0.5; }
 }
 .big.file input { display: none; }
 .list { display: flex; flex-direction: column; gap: 8px; }
+.row.buttons { justify-content: flex-start; flex-wrap: wrap; margin-top: 10px; }
+.state { font-size: 13px; }
+.state.playing { color: #4ade80; }
+.state.running, .state.queued, .state.starting, .state.waiting { color: #facc15; }
+.state.failed { color: #f87171; }
 .cams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
 .cams .big { margin: 0; text-align: center; }
 .cam { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #1e3a8a; color: #bfdbfe; margin-left: 6px; }

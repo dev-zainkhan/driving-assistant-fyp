@@ -1,6 +1,7 @@
 // Speech with react-native-tts. The calm rules (what to say and when) are the same as the React
 // app: nextAnnouncement() in logic.js (a copy of react-web/src/logic.js).
 import { useEffect, useRef } from "react";
+import { NativeModules } from "react-native";
 import Tts from "react-native-tts";
 import { newVoiceState, nextAnnouncement } from "./logic";
 
@@ -42,11 +43,22 @@ export function say(text, settings) {
   }
 }
 
-/** Speak each new warning once, with the same rules as the React app (no beep on React Native). */
+/** Short beep before a spoken warning (setting "Beep"): Android's ToneGenerator (BeepModule.kt). */
+export function beep(volume = 0.85) {
+  try {
+    NativeModules.DABeep?.beep(volume);
+  } catch {
+    /* no beep on this phone */
+  }
+}
+
+/** Speak each new warning once, with the same rules as the React app; a beep first when "Beep" is on. */
 export function useVoice(warnings, settings) {
   const state = useRef(newVoiceState());
   useEffect(() => {
     const sentence = nextAnnouncement(state.current, warnings, settings, Date.now(), speaking);
-    if (sentence) say(sentence, settings);
+    if (!sentence) return;
+    if (settings?.beep ?? true) beep(settings?.volume ?? 0.85);
+    say(sentence, settings);
   }, [warnings, settings]);
 }

@@ -260,11 +260,9 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "stream_width": ("px", "Width of the frames the phones send"),
     "stream_height": ("px", "Height of the frames the phones send"),
     "video_job_fps": ("fps", "Pictures checked per second of video when a whole video file is processed"),
-    "show_far": ("yes/no", "Also show far things (white boxes); off: only things closer than the distances below"),
-    "show_car_m": ("m", "Cars, buses and trucks get a box only when closer than this"),
-    "show_bike_m": ("m", "Motorcycles and bicycles get a box only when closer than this"),
-    "show_person_m": ("m", "People get a box only when closer than this"),
-    "replay_uploads": ("yes/no", "Processed uploaded videos play as their camera (server videos only where none)"),
+    "show_far": ("yes/no", "Also show things farther than their alert distance (white boxes)"),
+    "replay_uploads": ("yes/no", "The videos chosen on /camera are processed, then play as their cameras"),
+    "show_all_cameras": ("yes/no", "Every camera's picture always shows (off: side and back only while they warn)"),
     "video_job_max_s": ("s", "A longer video file is only processed up to this point"),
     "video_upload_max_mb": ("MB", "Biggest video file a phone may upload"),
 }
@@ -391,10 +389,8 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "stream_height": ("Phone stream", "Frame height", 180, 720, 9),
     "video_job_fps": ("Video files", "Pictures checked per second of video", 1, 30, 1),
     "show_far": ("Boxes", "Show far things too", 0, 1, 1),
-    "show_car_m": ("Boxes", "Cars: box within", 5, 60, 1),
-    "show_bike_m": ("Boxes", "Motorcycles: box within", 5, 60, 1),
-    "show_person_m": ("Boxes", "People: box within", 3, 40, 1),
-    "replay_uploads": ("Video files", "Play uploaded videos as cameras", 0, 1, 1),
+    "replay_uploads": ("Video files", "Play the chosen videos as cameras", 0, 1, 1),
+    "show_all_cameras": ("Cameras", "Always show every camera", 0, 1, 1),
     "video_job_max_s": ("Video files", "Longest video processed", 30, 3600, 30),
     "video_upload_max_mb": ("Video files", "Biggest upload", 50, 4000, 50),
 }
@@ -444,6 +440,8 @@ class Database:
                 con.execute("ALTER TABLE cameras ADD COLUMN horizon_y REAL NOT NULL DEFAULT 0.45 "
                             "CHECK (horizon_y BETWEEN 0.05 AND 0.95)")
             con.execute("DELETE FROM advanced_settings WHERE name = 'flat_horizon'")
+            # 2026-12-13: boxes use the alert distances of Detection and alerts instead.
+            con.execute("DELETE FROM advanced_settings WHERE name IN ('show_car_m', 'show_bike_m', 'show_person_m')")
             # 2026-12-09: which way the side phones look (for our own car's body in their picture).
             if "side_camera_facing" not in {r["name"] for r in con.execute("PRAGMA table_info(general_settings)")}:
                 con.execute("ALTER TABLE general_settings ADD COLUMN side_camera_facing TEXT NOT NULL DEFAULT 'rear' "

@@ -2,7 +2,7 @@
 REM Driving Assistant server (port 8000). Easiest: double-click start_server.bat / start_test_server.bat / stop_server.bat.
 REM   server.bat          shows a menu (type 1, 2 or 3, then Enter)
 REM   server.bat normal   real server: phones send their camera frames (shows the phone links)
-REM   server.bat test     test server: abc.mp4 (front) and the test videos play as the 4 cameras (shows the server links)
+REM   server.bat test     test server: the videos chosen on /camera (backup videos by default) play as the 4 cameras
 REM   server.bat stop     stops the server on port 8000
 setlocal
 set "PY=%~dp0.venv\Scripts\python.exe"

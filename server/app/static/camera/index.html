@@ -12,9 +12,9 @@
     <a class="pill" href="live.html">Live camera</a>
   </header>
   <p class="muted">
-    Videos given here do not play live: the server first checks each whole video (one by one),
-    then it plays here with the boxes, warnings and a report in English. For the live demo use
-    the server's test videos or the <a href="live.html">live camera</a> page.
+    Every video is first checked whole on this laptop (with the app's settings of that moment), and
+    only then plays: here with the boxes, warnings and a report, and in the apps as the camera you
+    choose in "Cameras in the app". For a phone as a live camera use the <a href="live.html">live camera</a> page.
   </p>
   <div id="detector" class="note bad" hidden></div>
 
@@ -38,17 +38,14 @@
 
   <section class="card">
     <h2>1. Upload from this phone</h2>
-    <div class="muted">Pick each camera's video with its button. Each is uploaded, then checked as that
-      camera (front says "ahead", back "behind", left and right "on left / on right").</div>
+    <div class="muted">Pick a video with the button of the camera that filmed it. Then press
+      "Process" next to it in "Videos", and choose it in "Cameras in the app".</div>
     <div class="cams">
       <label class="big file">Front video<input type="file" accept="video/*" data-camera="front"></label>
       <label class="big file">Back video<input type="file" accept="video/*" data-camera="back"></label>
       <label class="big file">Left video<input type="file" accept="video/*" data-camera="left"></label>
       <label class="big file">Right video<input type="file" accept="video/*" data-camera="right"></label>
     </div>
-    <div class="muted">When they are processed, open the app with the normal address (without
-      /camera): each camera plays its newest uploaded video with the saved boxes. The server's own
-      videos play only on cameras without an uploaded video.</div>
     <div id="upload" hidden>
       <div class="muted" id="uploadText"></div>
       <div class="bar"><div id="uploadBar"></div></div>
@@ -56,12 +53,27 @@
   </section>
 
   <section class="card">
-    <h2>2. Videos on the server</h2>
+    <h2>2. Videos</h2>
+    <div class="muted">Choose the camera that filmed it and press Process (front says "ahead", back
+      "behind", left and right "on left / on right"). The 4 backup videos are in videos/backup.</div>
     <div id="serverVideos" class="list"><div class="muted">Loading…</div></div>
   </section>
 
   <section class="card">
-    <h2>3. Processed videos</h2>
+    <h2>3. Cameras in the app</h2>
+    <div class="muted">Which video plays as which camera when the app is opened with the normal address
+      (without /camera). A video is processed first (as that camera, with the settings of now) and then
+      plays with its saved boxes. "Off": that camera shows nothing.</div>
+    <div id="playlist" class="list"><div class="muted">Loading…</div></div>
+    <div class="row buttons">
+      <button id="savePlaylist">Save and play</button>
+      <button id="useBackup" class="outline">Use the 4 backup videos</button>
+    </div>
+    <div id="playlistNote" class="muted"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. Processed videos</h2>
     <div id="jobs" class="list"><div class="muted">None yet.</div></div>
   </section>
 

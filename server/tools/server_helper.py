@@ -4,7 +4,7 @@
     python tools/server_helper.py links test     prints the server links (laptop and Wi-Fi)
     python tools/server_helper.py announce MODE  waits until the server is ready, then prints the links again
     python tools/server_helper.py links nextjs   prints the Next.js dashboard links
-    python tools/server_helper.py test-videos    waits for the server, then plays the test videos as the 4 cameras
+    python tools/server_helper.py test-videos    waits for the server, then says which video plays as which camera
 
 Only the standard library: it runs before the server is up and does not load torch.
 """
@@ -21,21 +21,9 @@ import urllib.request
 PORT = 8000
 BASE = f"http://localhost:{PORT}"
 
-# Backup mode videos for "server.bat test" (paths as GET /api/sources/videos lists them).
-# The road videos from the user's phone (WhatsApp, 2026-12-12) come first, each at its own camera.
-DEMO_VIDEOS = {
-    "front": "videos/demo/road_1.mp4",  # WhatsApp Video 2026-12-12 at 7.48.22 PM
-    "back": "videos/demo/road_2.mp4",  # 7.48.35 PM
-    "right": "videos/demo/road_3.mp4",  # 7.49.00 PM
-    "left": "videos/demo/road_4.mp4",  # 7.49.00 PM (1)
-}
-# The older test videos, used when the demo videos are not there (the GitHub copy has only abc.mp4).
-TEST_VIDEOS = {
-    "front": "videos/abc.mp4",
-    "back": "videos/test/back.webm",
-    "left": "videos/test/left.webm",
-    "right": "videos/test/right.webm",
-}
+# The server itself plays the videos chosen on /camera (server/data/playlist.json; by default the
+# four backup videos in videos/backup/), each processed first (app/core/playlist.py).
+CAMERAS = ("front", "back", "left", "right")
 
 
 def wifi_ip() -> str | None:
@@ -114,25 +102,21 @@ def _get(path: str) -> dict:
         return json.load(r)
 
 
-def pick_videos(listed: set[str]) -> dict[str, str]:
-    """For each camera its DEMO_VIDEOS road video if it is there, else its TEST_VIDEOS video;
-    a missing one is replaced by abc.mp4 (the GitHub copy has only abc.mp4)."""
-    out = {}
-    for pos, path in DEMO_VIDEOS.items():
-        if path in listed:
-            out[pos] = path
-    for pos, path in TEST_VIDEOS.items():
-        if pos in out:
-            continue
-        if path in listed:
-            out[pos] = path
-        elif TEST_VIDEOS["front"] in listed:
-            out[pos] = TEST_VIDEOS["front"]
+def playlist_lines(status: dict) -> list[str]:
+    """GET /api/playlist in plain words, one line per camera."""
+    words = {"playing": "plays", "starting": "starting", "running": "being processed", "queued": "waits to be processed",
+             "waiting": "waits", "failed": "could not be processed", "off": "off (no video chosen)"}
+    out = []
+    for cam in CAMERAS:
+        c = status.get("cameras", {}).get(cam) or {}
+        name = (c.get("path") or "").rsplit("/", 1)[-1]
+        state = words.get(c.get("state"), c.get("state") or "?")
+        out.append(f"{cam:>5}: {name + ' ' if name else ''}{state}")
     return out
 
 
 def test_videos(timeout_s: float = 180) -> int:
-    """Wait until the detector is ready, then start backup mode with TEST_VIDEOS."""
+    """Wait until the detector is ready, then say which processed video plays as which camera."""
     end = time.monotonic() + timeout_s
     while time.monotonic() < end:
         try:
@@ -142,31 +126,16 @@ def test_videos(timeout_s: float = 180) -> int:
             pass
         time.sleep(2)
     else:
-        print("[test] server did not get ready, videos not started")
+        print("[test] server did not get ready")
         return 1
     try:
-        listed = {v["path"] for v in _get("/api/sources/videos").get("videos", [])}
-    except (urllib.error.URLError, OSError, ValueError):
-        listed = set(TEST_VIDEOS.values())
-    files = pick_videos(listed)
-    if not files:
-        print("[test] no test videos found in the videos folder")
+        status = _get("/api/playlist")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"[test] could not read the chosen videos: {e}")
         return 1
-    body = json.dumps(files).encode()
-    req = urllib.request.Request(
-        # backup=true: cameras with an uploaded video play that one (its saved boxes) instead
-        BASE + "/api/sources/files?backup=true", data=body, method="POST", headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            answer = json.load(r)
-            started = answer.get("started", [])
-            if answer.get("uploaded"):
-                print(f"[test] uploaded videos play on: {', '.join(answer['uploaded'])} (server videos are the backup)")
-    except urllib.error.HTTPError as e:
-        print(f"[test] could not start the videos: {e.read().decode(errors='replace')}")
-        return 1
-    print(f"[test] videos playing on: {', '.join(started)}")
+    print("[test] videos (processed first, then they play; change them on <address>/camera):")
+    for line in playlist_lines(status):
+        print(f"[test]   {line}")
     return 0
 
 

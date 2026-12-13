@@ -190,7 +190,10 @@ class CameraWarning {
 }
 
 /// Front always shows video; the other slots only while their camera warns (FR-V3).
-bool slotShowsVideo(String position, CameraWarning w) => position == 'front' || w.isActive;
+/// Front always; with the server setting show_all_cameras every camera always; else side and
+/// back only while they warn (slides).
+bool slotShowsVideo(String position, CameraWarning w, [bool allCameras = false]) =>
+    position == 'front' || allCameras || w.isActive;
 
 /// "Left camera not found" / "Left and back cameras not found".
 String missingText(List<String> missing) {
