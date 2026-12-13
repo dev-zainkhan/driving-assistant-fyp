@@ -48,6 +48,7 @@ def load_playlist(file: Path, repo_dir: Path) -> dict[str, str | None]:
 
 
 def save_playlist(file: Path, playlist: dict[str, str | None]) -> None:
+    """Save the chosen video of each camera (written to a temporary file first, so it is never half written)."""
     file.parent.mkdir(parents=True, exist_ok=True)
     tmp = file.with_suffix(".tmp")
     tmp.write_text(json.dumps({cam: playlist.get(cam) for cam in POSITIONS}, indent=2), encoding="utf-8")

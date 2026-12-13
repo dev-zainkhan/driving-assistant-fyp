@@ -24,6 +24,7 @@ export function Page({ title, onBack, right, children, scroll = true }) {
   );
 }
 
+/** A white card with an optional title (settings screens). */
 export function Card({ title, children, style }) {
   return (
     <View style={[s.card, style]}>
@@ -46,6 +47,7 @@ export function LinkRow({ label, hint, onPress }) {
   );
 }
 
+/** A label with an on/off switch. */
 export function SwitchRow({ label, hint, value, onChange }) {
   return (
     <View style={s.row}>
@@ -79,6 +81,7 @@ export function Stepper({ label, hint, value, onChange, step = 1, min = -Infinit
   );
 }
 
+/** A big button (primary or outline). */
 export function Button({ label, onPress, kind = "primary", disabled, style }) {
   return (
     <Pressable
@@ -97,6 +100,7 @@ export function Button({ label, onPress, kind = "primary", disabled, style }) {
   );
 }
 
+/** A short note, red when something is wrong. */
 export function Note({ children, bad }) {
   return <Text style={[s.note, bad && s.badText]}>{children}</Text>;
 }

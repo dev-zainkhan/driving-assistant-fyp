@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { BackupMode } from "../components/BackupMode";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "./common";
 
@@ -113,8 +112,6 @@ export function SettingsPage({ da, go, onDisconnect }) {
         </section>
       </div>
 
-      <BackupMode client={client} />
-
       <button className="lp-danger" onClick={onDisconnect}>
         Stop and change server
       </button>
@@ -152,6 +149,7 @@ function Slider(props) {
   );
 }
 
+/** A checkbox row (Voice and audio). */
 export function Check({ label, checked, onChange, disabled }) {
   return (
     <label className={`lp-check ${disabled ? "disabled" : ""}`}>

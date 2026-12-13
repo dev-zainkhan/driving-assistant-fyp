@@ -1,10 +1,7 @@
-"""Helpers for server.bat (project folder).
+"""Helper for run_server.bat: prints the addresses to type, then says which video plays as which camera.
 
-    python tools/server_helper.py links normal   prints the phone camera links (this laptop and Wi-Fi)
-    python tools/server_helper.py links test     prints the server links (laptop and Wi-Fi)
-    python tools/server_helper.py announce MODE  waits until the server is ready, then prints the links again
-    python tools/server_helper.py links nextjs   prints the Next.js dashboard links
-    python tools/server_helper.py test-videos    waits for the server, then says which video plays as which camera
+    python server/tools/server_helper.py links      the addresses (this laptop and the Wi-Fi)
+    python server/tools/server_helper.py announce   waits for the server, prints them again and the camera videos
 
 Only the standard library: it runs before the server is up and does not load torch.
 """
@@ -20,9 +17,6 @@ import urllib.request
 
 PORT = 8000
 BASE = f"http://localhost:{PORT}"
-
-# The server itself plays the videos chosen on /camera (server/data/playlist.json; by default the
-# four backup videos in videos/backup/), each processed first (app/core/playlist.py).
 CAMERAS = ("front", "back", "left", "right")
 
 
@@ -37,74 +31,39 @@ def wifi_ip() -> str | None:
         return None
 
 
-def links(mode: str) -> None:
+def links() -> None:
+    """Print the addresses to type on phones and in the apps."""
     ip = wifi_ip()
-    print()
-    if mode == "nextjs":
-        print("  Next.js dashboard:")
-        print("    This laptop : http://localhost:3000")
-        if ip:
-            print(f"    Wi-Fi       : http://{ip}:3000")
-        print()
-        print("  Stop: close this window, press Ctrl+C, or double-click stop_nextjs.bat")
-        print()
-        return
-    no_net = "not connected to a network"
+    far = f"http://{ip}:{PORT}" if ip else None
     line = "  " + "=" * 66
-    print(line)
-    if mode == "test":
-        print("  TEST SERVER (videos play as the 4 cameras)")
-    else:
-        print("  NORMAL SERVER (phones send their camera frames)")
-    print(line)
-    print("  SERVER")
-    print(f"    On this laptop   : http://localhost:{PORT}")
-    print(f"    From a phone     : http://{ip}:{PORT}" if ip else f"    From a phone     : {no_net}")
     print()
-    print("  VIDEO PROCESSING PAGE (give videos: each is checked fully, then shown with the results)")
-    print(f"    On this laptop   : http://localhost:{PORT}/camera")
-    print(f"    From a phone     : http://{ip}:{PORT}/camera" if ip else f"    From a phone     : {no_net}")
-    print("    (or type the address with /camera in any app's server box)")
-    print()
-    if mode != "test":
-        print("  LIVE PHONE CAMERA PAGE (open on each camera phone, choose its position, press Play)")
-        print(f"    On this laptop   : http://localhost:{PORT}/camera/live.html")
-        print(f"    From a phone     : http://{ip}:{PORT}/camera/live.html" if ip else f"    From a phone     : {no_net}")
+    print(line)
+    print("  DRIVING ASSISTANT SERVER")
+    print(line)
+    for title, path in (("Server (type this in the apps)", ""),
+                        ("Choose and process videos (phone or laptop browser)", "/camera"),
+                        ("A phone as a live camera", "/camera/live.html"),
+                        ("APKs and files for phones", "/downloads/")):
+        print(f"  {title}")
+        print(f"    This laptop : http://localhost:{PORT}{path}")
+        print(f"    Same Wi-Fi  : {far}{path}" if far else "    Same Wi-Fi  : not connected to a network")
         print()
-    print("  TYPE THIS IN THE APPS (React Native / Flutter on a phone, same Wi-Fi):")
-    print(f"    {ip}:{PORT}" if ip else f"    {no_net} (on this laptop use localhost:{PORT})")
-    print(f"    (React / Next.js on this laptop: localhost:{PORT})")
+    print(f"  In the phone apps type: {ip}:{PORT}" if ip else f"  In the apps on this laptop type: localhost:{PORT}")
+    print("  Stop: close this window or press Ctrl+C")
     print(line)
-    print("  Stop: close this window, press Ctrl+C, or double-click stop_server.bat")
     print()
-
-
-def announce(mode: str, timeout_s: float = 300) -> int:
-    """Print the addresses again once the server answers: the start-up logs push the first copy away."""
-    end = time.monotonic() + timeout_s
-    while time.monotonic() < end:
-        try:
-            if _get("/api/health").get("detector") == "ready":
-                break
-        except (urllib.error.URLError, OSError, ValueError):
-            pass
-        time.sleep(2)
-    else:
-        return 1
-    print("\n  SERVER IS READY", flush=True)
-    links(mode)
-    sys.stdout.flush()
-    return 0
 
 
 def _get(path: str) -> dict:
+    """GET a JSON route of the local server."""
     with urllib.request.urlopen(BASE + path, timeout=3) as r:
         return json.load(r)
 
 
 def playlist_lines(status: dict) -> list[str]:
     """GET /api/playlist in plain words, one line per camera."""
-    words = {"playing": "plays", "starting": "starting", "running": "being processed", "queued": "waits to be processed",
+    words = {"playing": "plays", "ready": "ready (processed video)", "making_video": "making the processed video",
+             "starting": "starting", "running": "being processed", "queued": "waits to be processed",
              "waiting": "waits", "failed": "could not be processed", "off": "off (no video chosen)"}
     out = []
     for cam in CAMERAS:
@@ -115,38 +74,38 @@ def playlist_lines(status: dict) -> list[str]:
     return out
 
 
-def test_videos(timeout_s: float = 180) -> int:
-    """Wait until the detector is ready, then say which processed video plays as which camera."""
+def announce(timeout_s: float = 240) -> int:
+    """Wait until the detector is ready, print the addresses again and each camera's video."""
     end = time.monotonic() + timeout_s
     while time.monotonic() < end:
         try:
-            if _get("/api/health").get("detector") == "ready":
+            if _get("/api/health").get("detector") in ("ready", "disabled"):
                 break
         except (urllib.error.URLError, OSError, ValueError):
             pass
         time.sleep(2)
     else:
-        print("[test] server did not get ready")
+        print("[server] did not get ready; read the messages above")
         return 1
+    links()
     try:
         status = _get("/api/playlist")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        print(f"[test] could not read the chosen videos: {e}")
-        return 1
-    print("[test] videos (processed first, then they play; change them on <address>/camera):")
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0
+    print("  Camera videos (each is processed first, then plays; change them on /camera):")
     for line in playlist_lines(status):
-        print(f"[test]   {line}")
+        print(f"    {line}")
+    print()
     return 0
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) >= 2 and argv[0] == "links" and argv[1] in ("normal", "test", "nextjs"):
-        links(argv[1])
+    """Command line: links or announce."""
+    if argv[:1] == ["links"]:
+        links()
         return 0
-    if len(argv) >= 2 and argv[0] == "announce" and argv[1] in ("normal", "test"):
-        return announce(argv[1])
-    if argv[:1] == ["test-videos"]:
-        return test_videos()
+    if argv[:1] == ["announce"]:
+        return announce()
     print(__doc__)
     return 2
 

@@ -15,6 +15,7 @@ import '../widgets/camera_slot.dart';
 import 'incidents_screen.dart';
 import 'settings_screen.dart';
 
+/// The main screen: front big, left, right and back around it.
 class LiveView extends StatefulWidget {
   const LiveView({super.key, required this.session});
   final Session session;
@@ -23,6 +24,7 @@ class LiveView extends StatefulWidget {
   State<LiveView> createState() => _LiveViewState();
 }
 
+/// Voice, banners, tap menu and incident saving of the live view.
 class _LiveViewState extends State<LiveView> {
   DaClient get client => widget.session.client;
   bool _menu = false;
@@ -86,12 +88,14 @@ class _LiveViewState extends State<LiveView> {
     super.dispose();
   }
 
+  /// A short message at the bottom.
   void _showToast(String text) {
     setState(() => _toast = text);
     _toastTimer?.cancel();
     _toastTimer = Timer(const Duration(milliseconds: 2500), () => setState(() => _toast = null));
   }
 
+  /// Save the last 90 s as an incident (POST /api/incidents).
   Future<void> _saveIncident() async {
     HapticFeedback.heavyImpact();
     _showToast('Saving the last 90 seconds…');
@@ -106,6 +110,7 @@ class _LiveViewState extends State<LiveView> {
     }
   }
 
+  /// Show or hide the two buttons (Windscreen, Settings).
   void _tap() {
     if (_pressFired) {
       _pressFired = false; // that was a long press (incident), not a tap
@@ -116,6 +121,7 @@ class _LiveViewState extends State<LiveView> {
     _menuTimer = Timer(const Duration(seconds: 3), () => setState(() => _menu = false));
   }
 
+  /// Open the settings, then come back.
   Future<void> _openSettings() async {
     setState(() => _menu = false);
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(session: widget.session)));
@@ -289,6 +295,7 @@ class _SignBanner extends StatelessWidget {
   }
 }
 
+/// One of the two tap buttons.
 class _MenuButton extends StatelessWidget {
   const _MenuButton({required this.icon, required this.label, required this.onTap});
   final IconData icon;
@@ -317,6 +324,7 @@ class _MenuButton extends StatelessWidget {
   }
 }
 
+/// The red or blue banner on the front slot.
 class _Banner extends StatelessWidget {
   const _Banner(this.text);
   final String text;
@@ -329,6 +337,7 @@ class _Banner extends StatelessWidget {
       );
 }
 
+/// Speeds and delay box (debug).
 class _StatsBox extends StatelessWidget {
   const _StatsBox(this.stats);
   final Map<String, dynamic> stats;
@@ -351,6 +360,7 @@ class _StatsBox extends StatelessWidget {
   }
 }
 
+/// "Incident saved" notice (slide 45).
 class _IncidentNotice extends StatelessWidget {
   const _IncidentNotice({required this.onOpen, this.measured = ''});
   final VoidCallback onOpen;

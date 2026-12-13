@@ -59,6 +59,7 @@ class LaneWatcher:
     road model result; it says which lane the car is moving into, or None."""
 
     def __init__(self) -> None:
+        """Start with nothing learned about the lane."""
         self.reset()
 
     def reset(self) -> None:
@@ -67,7 +68,6 @@ class LaneWatcher:
         self.width_rejects = 0  # readings in a row whose width did not fit
         self.baseline: float | None = None  # the car's usual offset in its lane (the phone's mounting)
         self.samples = 0
-        self.offset: float | None = None  # latest smoothed offset (for tests and the log)
         self._lost()
 
     def _lost(self) -> None:
@@ -140,7 +140,6 @@ class LaneWatcher:
         self.last_raw_t = t
         self.recent.append(raw)
         off = float(np.median(self.recent))
-        self.offset = off
         self.samples += 1
         if self.baseline is None:
             self.baseline = off
@@ -170,6 +169,7 @@ class LaneWatcher:
         return None
 
     def _still_crossing(self, t: float, s: Settings) -> str | None:
+        """The side of a lane crossing that just happened, while it still counts."""
         if self.crossed is not None and t - self.crossed[1] <= s.lane_after_cross_s:
             return self.crossed[0]
         return None

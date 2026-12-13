@@ -37,7 +37,7 @@ import numpy as np
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from extract_frames import bits_apart, dhash  # noqa: E402
+from extract_frames import dhash  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2] / "datasets"
 OUT = ROOT / "road_objects"
@@ -45,6 +45,7 @@ IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
 def sign_names() -> list[str]:
+    """The road sign class names of the downloaded sign dataset."""
     data = yaml.safe_load((ROOT / "road_signs" / "data.yaml").read_text(encoding="utf-8"))
     return list(data["names"])
 
@@ -123,11 +124,13 @@ def copy_pk(pk: Path, split: str) -> int:
 
 
 def file_hash(p: Path) -> int | None:
+    """A picture's fingerprint (to drop near-duplicates)."""
     a = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_REDUCED_GRAYSCALE_4)
     return None if a is None else dhash(a)
 
 
 def near_any(h: int, pool: np.ndarray, max_bits: int) -> bool:
+    """Is this picture almost the same as one already taken?"""
     if h is None or not len(pool):
         return False
     x = np.bitwise_xor(pool, np.uint64(h))
@@ -136,6 +139,7 @@ def near_any(h: int, pool: np.ndarray, max_bits: int) -> bool:
 
 
 def remove(split: str, stem_path: Path) -> None:
+    """Remove a picture and its labels from the dataset."""
     stem_path.unlink()
     lab = OUT / "labels" / split / (stem_path.stem + ".txt")
     if lab.exists():
@@ -164,6 +168,7 @@ def drop_near_duplicates(pk_test: Path, max_bits: int) -> dict[str, int]:
 
 
 def label_classes(lab: Path) -> set[int]:
+    """The classes labelled in a picture."""
     if not lab.exists():
         return set()
     return {int(float(r.split()[0])) for r in lab.read_text(encoding="utf-8").splitlines() if r.strip()}
@@ -186,6 +191,7 @@ def repeat_class(cls: int, times: int) -> int:
 
 
 def class_counts(split: str) -> collections.Counter:
+    """How many boxes of each class a split has."""
     c = collections.Counter()
     for lab in (OUT / "labels" / split).glob("*.txt"):
         c.update(label_classes(lab))
@@ -193,6 +199,7 @@ def class_counts(split: str) -> collections.Counter:
 
 
 def main() -> None:
+    """Build the training dataset from the free datasets and our checked Pakistani pictures."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--pothole-repeat", type=int, default=2, help="each train picture with a pothole this many times")
     ap.add_argument("--few", type=int, default=50, help="classes with fewer train pictures are listed in few_images.txt")

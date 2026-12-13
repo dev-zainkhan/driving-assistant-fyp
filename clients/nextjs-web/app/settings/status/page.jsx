@@ -3,6 +3,7 @@
 import { SystemStatusPage } from "../../../src/screens/SystemStatusPage";
 import { useDA, useGo } from "../../../src/DAProvider";
 
+/** Route /settings/status: System status. */
 export default function Page() {
   const { da } = useDA();
   const go = useGo();

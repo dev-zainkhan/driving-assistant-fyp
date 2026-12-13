@@ -112,35 +112,6 @@ def test_viewer_gets_frame_overlay_and_warning():
                 assert warned["cameras"]["front"]["codes"] == ["PERSON_AHEAD"]
 
 
-def test_file_source_missing_file():
-    with TestClient(create_app(enable_detector=False)) as c:
-        r = c.post("/api/sources/files", json={"front": "videos/does_not_exist.mp4"})
-        assert r.status_code == 404
-        assert r.json()["error"]["code"] == "NOT_FOUND"
-
-
-def test_backup_mode_plays_a_video_file(tmp_path):
-    video = tmp_path / "clip.mp4"
-    vw = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (640, 360))
-    for i in range(30):
-        vw.write(np.full((360, 640, 3), i * 8 % 255, np.uint8))
-    vw.release()
-    with TestClient(create_app(enable_detector=False)) as c:
-        r = c.post("/api/sources/files", json={"left": str(video)})
-        assert r.status_code == 200 and r.json() == {"started": ["left"], "uploaded": []}
-        deadline = time.time() + 5
-        st = {}
-        while time.time() < deadline:
-            st = c.get("/api/status").json()["cameras"]["left"]
-            if st["in_fps"] > 5:
-                break
-            time.sleep(0.2)
-        assert st["status"] == "online" and st["source"] == "file" and st["in_fps"] > 5
-        assert c.get("/api/sources/files").json() == {"running": {"left": "clip.mp4"}}
-        assert c.delete("/api/sources/files").json()["stopped"] is True
-        assert c.get("/api/status").json()["cameras"]["left"]["status"] == "offline"
-
-
 def test_list_videos():
     with TestClient(create_app(enable_detector=False)) as c:
         body = c.get("/api/sources/videos").json()
@@ -216,13 +187,14 @@ def test_hd_video_gets_a_small_cached_copy(tmp_path, monkeypatch):
     for i in range(20):
         vw.write(np.full((720, 1280, 3), i * 10, np.uint8))
     vw.release()
-    with TestClient(create_app(enable_detector=False)) as c:
+    app = create_app(enable_detector=False)
+    with TestClient(app) as c:
         # two cameras play the same HD file: both write a copy, only one can win
-        c.post("/api/sources/files", json={"front": str(video), "back": str(video)})
+        c.portal.call(app.state.runtime.file_sources.start, {"front": str(video), "back": str(video)})
         time.sleep(2.5)  # 20 frames = 0.7 s per round: a few rounds
         st = c.get("/api/status").json()["cameras"]
         assert st["front"]["in_fps"] > 10 and st["back"]["in_fps"] > 10, st  # both still playing
-        c.delete("/api/sources/files")
+        app.state.runtime.file_sources.stop_all()
     time.sleep(0.3)
     copies = list((tmp_path / "cache").glob("hd-*-640x360.mp4"))
     assert len(copies) == 1

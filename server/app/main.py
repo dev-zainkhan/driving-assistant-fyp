@@ -26,6 +26,7 @@ def create_app(
     enable_detector: bool | None = None,
     detector_factory: Callable[[Settings], Any] | None = None,
 ) -> FastAPI:
+    """Build the FastAPI app: routes, pages, database and the shared Runtime."""
     if enable_detector is None:
         enable_detector = os.environ.get("DA_DISABLE_DETECTOR", "0") != "1"
     # SQLite database (docs/database.md). DA_DB_PATH lets tests use a temporary file.
@@ -41,6 +42,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        """Start the runtime when the server starts and stop it when it stops."""
         await runtime.start()
         try:
             yield
@@ -63,6 +65,7 @@ def create_app(
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, exc: HTTPException):
+        """Every HTTP error in the one JSON shape the apps understand."""
         detail = exc.detail if isinstance(exc.detail, dict) else {"code": "HTTP_ERROR", "message": str(exc.detail)}
         return JSONResponse({"error": detail}, status_code=exc.status_code)
 
@@ -72,20 +75,24 @@ def create_app(
 
     @app.get("/camera", include_in_schema=False)
     async def camera_redirect():
+        """/camera -> /camera/ (the video processing page)."""
         return RedirectResponse("/camera/")
 
     @app.get("/debug", include_in_schema=False)
     async def debug_redirect():
+        """/debug -> /debug/ (the team's debug page)."""
         return RedirectResponse("/debug/")
 
     @app.get("/", include_in_schema=False)
     async def root_redirect():
+        """/ -> the built React dashboard if there is one, else the API page."""
         return RedirectResponse("/app/" if (REACT_DIST / "index.html").exists() else "/docs")
 
     if (REACT_DIST / "index.html").exists():  # built with run_demo.bat / npm run build:react
 
         @app.get("/app", include_in_schema=False)
         async def app_redirect():
+            """/app -> /app/ (the built React dashboard)."""
             return RedirectResponse("/app/")
 
         app.mount("/app/", StaticFiles(directory=REACT_DIST, html=True), name="react")
@@ -100,6 +107,7 @@ def create_app(
 
     @app.get("/downloads", include_in_schema=False)
     async def downloads_redirect():
+        """/downloads -> /downloads/ (APKs and files for phones on the Wi-Fi)."""
         return RedirectResponse("/downloads/")
 
     app.mount("/downloads/", StaticFiles(directory=DOWNLOADS_DIR, html=True), name="downloads")

@@ -484,25 +484,6 @@
   font-size: 18px;
 }
 
-/* backup mode card rows */
-.lp-formrow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--lp-line);
-}
-.lp-formrow select {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  font: inherit;
-  font-size: 15px;
-  border: 1px solid var(--lp-line);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--lp-text);
-}
 .lp-btnrow {
   display: flex;
   gap: 10px;

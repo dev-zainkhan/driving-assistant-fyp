@@ -54,6 +54,7 @@ MAX_ACC = 200.0  # m/s2 (about 20 g): anything larger is a broken reading
 
 @dataclass(slots=True)
 class SensorSample:
+    """One reading of the phone's motion sensors."""
     t: float  # s, the phone's clock (same as the frames' capture_ts)
     acc: tuple[float, float, float]  # m/s2 without gravity, the phone's own axes (devicemotion.acceleration)
     grav: tuple[float, float, float] | None  # gravity in the phone's axes (accelerationIncludingGravity - acc)
@@ -61,12 +62,14 @@ class SensorSample:
 
 @dataclass(slots=True)
 class SensorBatch:
+    """The sensor readings and GPS speed of one `motion` message."""
     samples: list[SensorSample]
     speed: float | None = None  # GPS speed m/s
     speed_t: float | None = None  # s, when the GPS speed was measured
 
 
 def _num(v, lo: float, hi: float) -> float | None:
+    """A finite number inside lo..hi, or None (bad sensor values are dropped)."""
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
         return None
     return float(v)
@@ -113,6 +116,7 @@ def flow_grey(img: np.ndarray) -> np.ndarray:
 
 @dataclass(slots=True)
 class Motion:
+    """How the front picture moved: the jump (jolt) and the speed read from the road."""
     t: float  # time of the picture (s)
     shift: float  # vertical jump of the whole picture since the last one, share of its height (+ = down)
     response: float  # how sure phaseCorrelate is (0..1); very low = a different scene (video cut)
@@ -125,9 +129,11 @@ class MotionEstimator:
     """Front picture -> Motion. One instance; keeps only the previous small pictures."""
 
     def __init__(self) -> None:
+        """Start with no previous picture."""
         self.reset()
 
     def reset(self) -> None:
+        """Forget the previous picture (new scene or camera)."""
         self._small = None
         self._t = None
         self._flow = None  # (grey 320 x 180, time) of the last picture the flow ran on
@@ -219,12 +225,14 @@ class IncidentDetector:
     """
 
     def __init__(self, settings) -> None:
+        """Start with empty histories."""
         self.settings = settings
         self.reset()
         self._last_report: dict[str, float] = {}
         self.suppressed_jolts = 0  # jolts put down to a pothole / speed breaker (for reports)
 
     def reset(self) -> None:
+        """Forget speeds, jolts and pending brakes."""
         self._raw: deque = deque(maxlen=7)  # recent speeds, for the median
         self._speeds: deque = deque()  # (t, smoothed speed)
         self._shifts: deque = deque()  # (t, |shift|)
@@ -239,9 +247,11 @@ class IncidentDetector:
         self._flat_t = t
 
     def _cooled(self, cause: str, t: float) -> bool:
+        """Has enough time passed since this cause was last reported?"""
         return t - self._last_report.get(cause, -1e9) >= self.settings.incident_cause_cooldown_s
 
     def update(self, m: Motion | None) -> tuple[str, dict] | None:
+        """Check one movement reading for a sudden brake or a hard jolt."""
         if m is None:
             return None
         if m.cut:
@@ -274,6 +284,7 @@ class IncidentDetector:
         return hit
 
     def _cooled_hit(self, out, t: float):
+        """Report a found incident only if its cause is not in its cooldown."""
         if out is None or not self._cooled(out[0], t):
             return None
         self._last_report[out[0]] = t
@@ -299,6 +310,7 @@ class IncidentDetector:
         return vertical, along
 
     def _sensor_jolt(self, x: SensorSample, s) -> tuple[str, dict] | None:
+        """A hard jolt from the phone's accelerometer (pothole, or a crash above crash_g)."""
         total = math.sqrt(sum(v * v for v in x.acc))
         if total >= s.crash_g * G:
             return "hard_jolt", {"accel_g": round(total / G, 2), "source": "accelerometer"}
@@ -312,6 +324,7 @@ class IncidentDetector:
         return "hard_jolt", {"accel_g": round(up_down / G, 2), "source": "accelerometer"}
 
     def _accel_brake(self, x: SensorSample, s) -> tuple[str, dict] | None:
+        """A sudden brake from the phone's accelerometer along the car."""
         _, along = self._axes(x, s.sensor_axis_sign)
         if along is None:
             return None
@@ -330,6 +343,7 @@ class IncidentDetector:
         return "sudden_brake", {"decel_mps2": round(float(np.mean(vals)), 1), "source": "accelerometer"}
 
     def _gps_brake(self, t: float, v: float, s) -> tuple[str, dict] | None:
+        """A sudden brake from the GPS speed falling fast."""
         g = self._gps
         if g and t <= g[-1][0]:
             return None  # the same fix again
@@ -354,6 +368,7 @@ class IncidentDetector:
         return None
 
     def _jolt(self, m: Motion, s) -> tuple[str, dict] | None:
+        """A hard jolt from the whole front picture jumping up or down."""
         t, a = m.t, abs(m.shift)
         hist = self._shifts
         while hist and t - hist[0][0] > 2.0:
@@ -368,6 +383,7 @@ class IncidentDetector:
         return "hard_jolt", {"shift": round(a, 3), "usual_shift": round(usual, 4)}
 
     def _brake(self, m: Motion, s) -> tuple[str, dict] | None:
+        """A sudden brake from the road speed read in the video (off by default: too many false alarms)."""
         t = m.t
         if m.speed is None or m.points < s.motion_min_points:
             return None
@@ -400,6 +416,7 @@ class IncidentDetector:
         return None
 
     def _confirm(self, t: float, v: float, s) -> tuple[str, dict] | None:
+        """Keep a possible brake only if the speed stays down (a misreading jumps back)."""
         t0, before, decel, after = self._pending
         after.append(v)
         if t - t0 < s.brake_confirm_s:
@@ -417,6 +434,7 @@ class MotionWorker(threading.Thread):
     copy and replaces any picture not measured yet (never a queue). handle() does the work."""
 
     def __init__(self, settings_fn, report_fn, horizon_fn) -> None:
+        """Own thread for incident checks, so detection never waits for them."""
         super().__init__(name="motion", daemon=True)
         self._settings, self._report, self._horizon = settings_fn, report_fn, horizon_fn
         self.estimator = MotionEstimator()
@@ -427,17 +445,16 @@ class MotionWorker(threading.Thread):
         self._halt = False
         self.last_ms = 0.0  # time of the last handle()
         self.last_motion: Motion | None = None
-        self.skipped = 0  # pictures replaced before they were measured
 
     def offer(self, img: np.ndarray, t: float, road_grid: np.ndarray | None = None) -> None:
+        """Hand over a small grey copy of the newest front picture (newest wins)."""
         grey = flow_grey(img)
         with self._cv:
-            if self._slot is not None:
-                self.skipped += 1
             self._slot = (grey, t, road_grid)
             self._cv.notify()
 
     def note_flat(self, t: float) -> None:
+        """A pothole or speed breaker is just ahead: the next jolt is that, not a crash."""
         self.detector.note_flat(t)
 
     def offer_sensors(self, batch: SensorBatch) -> None:
@@ -447,6 +464,7 @@ class MotionWorker(threading.Thread):
             self._cv.notify()
 
     def handle_sensors(self, batch: SensorBatch):
+        """Check one batch of phone sensor readings for incidents."""
         det = self.detector
         det.settings = self._settings()
         hit = det.update_sensors(batch)
@@ -455,11 +473,13 @@ class MotionWorker(threading.Thread):
         return hit
 
     def stop(self) -> None:
+        """Stop the thread when the server stops."""
         with self._cv:
             self._halt = True
             self._cv.notify()
 
     def run(self) -> None:
+        """Wait for pictures and sensor batches and check them."""
         while True:
             with self._cv:
                 while self._slot is None and not self._sensors and not self._halt:
@@ -478,6 +498,7 @@ class MotionWorker(threading.Thread):
                 log.exception("measuring the car's movement failed; continuing")
 
     def handle(self, grey: np.ndarray, t: float, road_grid: np.ndarray | None = None):
+        """Measure one picture's movement and report an incident if one is found."""
         s = self._settings()
         t0 = time.perf_counter()
         det = self.detector

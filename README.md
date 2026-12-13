@@ -1,100 +1,78 @@
-# Driving Assistant (FYP): backend + Next.js dashboard + Flutter app
+# Driving Assistant (FYP)
 
-Four phones act as the car's cameras (front, left, right, back) and stream to a laptop.
-The laptop's AI server finds what matters on the road, guesses how far it is, and sends video,
-boxes and warnings to the **Next.js dashboard** and the **Flutter Android app**.
+A driving assistant for drivers with weak vision. Four cameras (front, back, left, right) see the
+road; a server on a laptop finds cars, people, potholes, speed breakers, traffic lights, signs and
+sign boards (English and Urdu), works out their distance, and warns the driver with colours and a
+voice. Apps show the four cameras with the boxes and warnings.
 
-What the server finds:
+The full guide (every API with its URL, the database, the flow, the models and the libraries) is
+**[docs/index.html](docs/index.html)**: open it in a browser.
 
-- **Cars, motorcycles, buses, trucks, bicycles and people** (YOLOv8n).
-- **The road itself** (TwinLiteNet road model): only vehicles on the road get boxes and warnings.
-- **Traffic lights and their colour** (red, yellow, green) and **stop signs**.
-- **Sign boards in English and Urdu**, read aloud (EasyOCR, in its own thread).
-- **Potholes, speed breakers and 60+ road signs** with our own trained model (`server/weights/road_objects.pt`).
-- **Night vision**: dark pictures are brightened for the AI.
+## Run it (Windows)
 
-- How the backend works, in simple words: [`docs/Backend_Report.docx`](docs/Backend_Report.docx)
-- Full design: [`DESIGN.md`](DESIGN.md)
-- Message formats (the contract for every app): [`docs/protocol.md`](docs/protocol.md)
-- Database tables: [`docs/database.md`](docs/database.md)
-
-## Quick start (Windows)
-
-You need **Python 3.12** and **Node.js 20+**. Then double-click:
-
-1. **`setup.bat`**: installs everything (finds out by itself if you have an NVIDIA GPU).
-2. **`start.bat`**: starts the server and opens the dashboard at http://localhost:3000.
-
-Using GitHub Copilot, Claude or Cursor? Ask it to *"set up and run this project"*: the exact steps are in
-[`AGENTS.md`](AGENTS.md) and [`.github/copilot-instructions.md`](.github/copilot-instructions.md).
-
-## 1. Install step by step (if you prefer)
-
-You need **Python 3.12** and **Node.js 20 or newer**. Then, in this folder, double-click one of:
-
-| Your laptop | Run | Download |
+| What | Double-click | Needs |
 | --- | --- | --- |
-| **No NVIDIA graphics card** (most laptops) | `setup_cpu.bat` | about 1 GB |
-| NVIDIA card (GTX 10xx and newer) | `setup_gpu.bat` | about 3 GB |
+| Server | `run_server.bat` | Python 3.12 ([python.org](https://www.python.org/downloads/), tick "Add python.exe to PATH"). An NVIDIA card is used if there is one. |
+| React dashboard | `clients/react-web/run.bat` | Node.js 20+ ([nodejs.org](https://nodejs.org)) |
+| Next.js dashboard | `clients/nextjs-web/run.bat` | Node.js 20+ |
+| React Native app | `clients/react-native/run.bat` (builds and installs on a USB phone) | Node.js, JDK 17, Android SDK |
+| Flutter app | `clients/flutter_app/run.bat` (builds and installs on a USB phone) | Flutter SDK, Android SDK |
 
-Both create a `.venv` folder (Python) and install the dashboard packages (`clients/node_modules`).
+**Phone apps without building:** download the APKs from the
+[Releases page](https://github.com/dev-zainkhan/driving-assistant-fyp/releases) (or from
+`http://<laptop>:8000/downloads/` while the server runs) and open them on the phone.
 
-## 2. Run it
+The first start of `run_server.bat` installs everything into `.venv` (PyTorch, packages and the
+sign board models, about 2-4 GB, 10-30 minutes). Later starts take seconds. It then prints the
+addresses to use, for example:
 
-1. Double-click **`run_server.bat`**. Wait until it says `Application startup complete`.
-   Check http://localhost:8000/api/health: it should say `"detector":"ready"`
-   (`"device":"cpu"` without a GPU, `"cuda:0"` with one).
-2. Double-click **`run_nextjs.bat`** (the first time it builds the app, about a minute).
-   Open http://localhost:3000 and press **Start Driving Assistant**.
-3. No phones? Test with the videos in this repo: on the dashboard tap the screen, **Settings**,
-   **Backup mode**, pick `abc.mp4` (a real road video) or the `test` videos for each camera, **Start**.
+```
+Server (type this in the apps)   http://192.168.1.5:8000
+Choose and process videos        http://192.168.1.5:8000/camera
+A phone as a live camera         http://192.168.1.5:8000/camera/live.html
+```
 
-With phones (same Wi-Fi as the laptop): on each phone open `http://<laptop-ip>:8000/camera`,
-pick its position, choose a video or the camera, press Play. Find the laptop IP with `ipconfig`.
-If phones cannot connect: set the Wi-Fi profile to **Private** and allow Python in Windows Firewall.
+The phones must be on the same Wi-Fi as the laptop. In an app's server box type `<laptop>:8000`;
+type `<laptop>:8000/camera` to open the video page instead.
 
-Useful keys on the live view: `D` shows the speed of each camera and the lane, `S` saves an incident
-(or hold the screen for 1 second).
+## How it is used
 
-## 3. Running without a GPU (CPU)
+1. **Videos (demo):** the four backup videos in `videos/backup/` play by default. On `/camera` you
+   can upload a video for each camera, press **Process**, and choose under **Cameras in the app**
+   which video plays as which camera. Every video is checked whole on the laptop with the app's
+   settings of that moment, made into one finished video (boxes, warnings and voice burned in),
+   and the apps download that file once and play it, so a slow Wi-Fi does not lag.
+2. **Live:** open `/camera/live.html` on a phone, choose its position and press Play: that phone
+   becomes a live camera. Its pictures are checked as they come.
+3. Settings changed in any app (alert distances, voice, beep...) are saved on the server and used
+   by every app and by the next processed video.
 
-**It works on the CPU, with no errors.** The server sees there is no GPU and uses the CPU by itself
-(you will see one line: `CUDA not available, falling back to CPU`). It is only slower:
+## What is in this repository
 
-| | GPU (GTX 1070) | CPU (laptop) |
-| --- | --- | --- |
-| Video on the dashboard | 30 fps | 30 fps |
-| AI checks per second | front 20, back 10, sides 8 | about 4 per camera |
-| Delay of the boxes | 40 to 60 ms | about 250 ms |
+```
+run_server.bat            the one file to start the server
+server/
+  app/                    the server (FastAPI): api/, core/ (detection, warnings, videos), storage/ (SQLite)
+  app/static/camera/      the /camera video page and the live phone camera page
+  weights/                our models: yolov8n.pt, road_objects.pt (own), twinlitenet.pth (road)
+  tools/                  helper scripts (OCR model download, certificate, dataset and training tools)
+  tests/                  pytest tests (run: .venv\Scripts\python -m pytest server\tests)
+clients/
+  shared/                 the JavaScript client every JS app uses (REST + WebSocket + drawing)
+  react-web/              React dashboard (Vite)
+  nextjs-web/             Next.js dashboard (same screens, one route per screen)
+  react-native/           Android app (React Native)
+  flutter_app/            Android app (Flutter)
+videos/backup/            the four backup videos (front, back, left, right)
+docs/index.html           the full project guide
+docs/protocol.md          the exact message formats (the contract between server and apps)
+```
 
-The video stays smooth; the boxes just update less often. To make the CPU faster:
+## Tests
 
-- Settings, **Advanced**, Detection, **YOLO image size**: 640 to **416** or **320** (faster, sees far cars less well).
-- Settings, Advanced, **Cameras**: switch off cameras you don't need (for example left and right).
-- Keep the laptop on the charger.
-
-## 4. Tests
-
-`run_tests.bat` runs the server tests (pytest) and the dashboard tests (Vitest). They do not need a GPU.
-
-## Folders
-
-- `server/`: FastAPI + YOLOv8n (Python). `app/core/` has one file per step (frame store, AI thread,
-  tracker, distance, warnings, recorder). The settings database is created in `server/data/` on the first start.
-- `server/weights/yolov8n.pt`: the YOLOv8n model (6 MB, pre-trained on COCO).
-- `clients/shared/`: `@da/client`, the shared JavaScript client (WebSocket, message formats, box drawing).
-- `clients/nextjs-web/`: the Next.js 14 dashboard (App Router, JavaScript). Each screen has its own URL:
-  `/`, `/setup/...`, `/settings`, `/settings/alerts`, `/settings/lane`, `/settings/advanced`, `/settings/incidents` ...
-- `clients/flutter_app/`: the Flutter dashboard for Android (Dart). Same screens and same server. See
-  [`clients/flutter_app/README.md`](clients/flutter_app/README.md): double-click `run_on_phone.bat` with the phone on USB.
-- `server/weights/`: `yolov8n.pt` (COCO), `twinlitenet.pth` (road, MIT licence), `road_objects.pt` (ours).
-  The sign board reading models (~300 MB) are not in the repo: `setup.bat` downloads them
-  (`server\tools\download_ocr_models.py`).
-- `server/tools/`: `build_road_objects_dataset.py` and `train_road_objects.py` (how our model was trained).
-- `videos/`: `abc.mp4` (a 640x360 road video) and `test/` (four generated test videos, no real road;
-  `board_demo.webm` shows a sign board).
-
-## Important
-
-- Never install a PyTorch newer than 2.14 or a CUDA 12.8+ build on a GTX 10xx laptop: they don't support Pascal GPUs.
-- Our own model was trained on free datasets (CC BY 4.0). Potholes are still weak (more Pakistani pictures needed).
+```
+.venv\Scripts\python -m pytest server\tests
+cd clients && npm test
+cd clients\react-native && npx jest
+cd clients\flutter_app && flutter test
+```

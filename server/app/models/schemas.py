@@ -13,6 +13,7 @@ POSITIONS: tuple[Position, ...] = ("front", "left", "right", "back")
 
 
 class CameraRates(BaseModel):
+    """Detection checks per second of each camera."""
     front: float = 20
     back: float = 10
     left: float = 8
@@ -35,6 +36,7 @@ class ObjectAlert(BaseModel):
 
     @model_validator(mode="after")
     def _check_range(self) -> "ObjectAlert":
+        """The alert distance must stay between min and max."""
         if not self.recommended_m:
             self.recommended_m = self.alert_at_m
         if not (0 < self.min_m <= self.alert_at_m <= self.max_m):
@@ -43,6 +45,7 @@ class ObjectAlert(BaseModel):
 
 
 class VisionType(BaseModel):
+    """The driver's vision problems (Vision type screen)."""
     peripheral_vision: bool = False
     night_blindness: bool = False
     night_vision: bool = False
@@ -77,11 +80,13 @@ class Region(BaseModel):
 
     @model_validator(mode="after")
     def _check_order(self) -> "Region":
+        """A region needs x1 < x2 and y1 < y2."""
         if not (self.x1 < self.x2 and self.y1 < self.y2):
             raise ValueError("region needs x1 < x2 and y1 < y2")
         return self
 
     def contains(self, x: float, y: float) -> bool:
+        """Is the point inside the region?"""
         return self.x1 <= x <= self.x2 and self.y1 <= y <= self.y2
 
 
@@ -93,6 +98,7 @@ def lane(bottom_left: float, bottom_right: float, top_left: float, top_right: fl
 def _default_alerts() -> dict[str, ObjectAlert]:
     # Recommended values from slide 35. Min/max: the slide shows "+" turned off at 20 m for
     # vehicles and potholes; the other limits are our choice.
+    """The rows of Detection and alerts with their recommended distances."""
     return {
         "vehicles": ObjectAlert(title="Vehicles", is_safety=True, alert_at_m=20, min_m=5, max_m=20),
         "people": ObjectAlert(title="People", is_safety=True, alert_at_m=6, min_m=2, max_m=15),
@@ -106,6 +112,7 @@ def _default_alerts() -> dict[str, ObjectAlert]:
 
 def _default_zones() -> dict[str, Zone]:
     # Keys: "<camera>_<group>" where group is "people" or "vehicles" (section 3.6).
+    """Default danger areas: own lane on front and back, the lower band on the sides."""
     return {
         # Own lane: wide at the bottom of the frame, narrow near the horizon, so cars
         # parked at the roadside fall outside it. People get a wider band (crossing).
@@ -121,6 +128,7 @@ def _default_zones() -> dict[str, Zone]:
 
 
 class Settings(BaseModel):
+    """Every setting of the system; checked here, saved in SQLite, shared with every app."""
     model: str = "yolov8n.pt"
     device: str = "cuda:0"
     imgsz: int = 640
@@ -283,12 +291,14 @@ class Settings(BaseModel):
     # every camera works as before until a region is set for it).
     @model_validator(mode="after")
     def _check_axis_sign(self):
+        """sensor_axis_sign must be 1 or -1."""
         if self.sensor_axis_sign not in (-1, 1):
             raise ValueError("sensor_axis_sign must be 1 or -1")
         return self
 
     @model_validator(mode="after")
     def _check_horizons(self):
+        """Every camera's horizon must be between 0.05 and 0.95."""
         for cam, y in self.horizon_y.items():
             if not 0.05 <= y <= 0.95:
                 raise ValueError(f"horizon_y.{cam} must be between 0.05 and 0.95")
@@ -360,6 +370,7 @@ class IncidentWarning(BaseModel):
 
 
 class Incident(BaseModel):
+    """A saved incident as the API sends it."""
     id: int
     cause: IncidentCause
     happened_at: datetime

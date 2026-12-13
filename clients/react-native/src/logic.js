@@ -8,6 +8,7 @@ export function slotShowsVideo(position, warning, allCameras = false) {
   return warning?.level === "caution" || warning?.level === "danger";
 }
 
+/** The Detection and alerts row of a warning code (PERSON_AHEAD -> people). */
 export function groupOfCode(code) {
   if (code.startsWith("PERSON_")) return "people";
   if (code.startsWith("VEHICLE_")) return "vehicles";
@@ -81,6 +82,7 @@ const ALWAYS_SPOKEN = new Set([
   "LANE_RIGHT",
 ]);
 
+/** Fresh memory for the calm voice rules (what was said and when). */
 export function newVoiceState() {
   return { active: {}, lastByCode: {}, lastSpokenAt: -Infinity };
 }

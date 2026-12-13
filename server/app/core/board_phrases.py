@@ -101,6 +101,7 @@ _DIGIT_AS_LETTER = str.maketrans("015", "OIS")
 def fix_ocr_letters(norm: str) -> str:
     """In words that start with a letter and have at least 3 letters, 0/1/5 -> O/I/S."""
     def fix(m: re.Match) -> str:
+        """Turn digits that OCR put inside a letter word back into letters ("ST0P" -> "STOP")."""
         w = m.group(0)
         if w[0].isalpha() and sum(c.isalpha() for c in w) >= 3 and any(c.isdigit() for c in w):
             return w.translate(_DIGIT_AS_LETTER)
@@ -183,6 +184,7 @@ def table_phrase(text: str, lang: str = "en", fuzzy_max: int = 2) -> str | None:
 
 
 def _is_urdu(word: str) -> bool:
+    """Does this word use Urdu letters (the voice cannot read them)?"""
     return any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" for ch in word)
 
 

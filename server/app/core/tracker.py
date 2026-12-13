@@ -26,6 +26,7 @@ from app.models.schemas import Settings
 
 
 def iou(a: Box, b: Box) -> float:
+    """How much two boxes overlap (0..1)."""
     ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
     ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
     iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
@@ -38,6 +39,7 @@ def iou(a: Box, b: Box) -> float:
 
 @dataclass(slots=True)
 class Track:
+    """One object followed over time: box, class, distance and history."""
     track_id: int
     cls: str
     conf: float
@@ -53,11 +55,14 @@ class Track:
 
     @property
     def group(self) -> str:
+        """Its Detection and alerts row."""
         return group_of(self.cls)
 
 
 class CameraTracker:
+    """Follows objects from picture to picture on one camera (same id while it stays in view)."""
     def __init__(self, settings: Settings) -> None:
+        """No tracks yet."""
         self.settings = settings
         self.smoother = Smoother(settings.smoother_alpha, settings.smoother_max_predict_s, settings.smoother_drop_s)
         self.tracks: dict[int, Track] = {}
@@ -65,6 +70,7 @@ class CameraTracker:
         self._cycle = 0
 
     def _match(self, track_ids: list[int], dets: list[Detection], t: float) -> tuple[list[tuple[int, int]], list[int], list[int]]:
+        """Pair new detections with existing tracks by overlap."""
         pairs: list[tuple[float, int, int]] = []
         for ti in track_ids:
             tr = self.tracks[ti]
@@ -88,6 +94,7 @@ class CameraTracker:
         return matches, [t_ for t_ in track_ids if t_ not in used_t], [i for i in range(len(dets)) if i not in used_d]
 
     def _apply(self, tr: Track, d: Detection, t: float, frame_w: int, frame_h: int) -> None:
+        """Update a track from its new detection (box, class, distance)."""
         s = self.settings
         tr.cls, tr.conf, tr.box = d.cls, d.conf, d.box
         tr.state = getattr(d, "state", None)
@@ -104,6 +111,7 @@ class CameraTracker:
             tr.dist_hist.append((t, tr.distance_m))
 
     def update(self, dets: list[Detection], t: float, frame_w: int, frame_h: int) -> list[Track]:
+        """Match a round of detections to tracks, start new tracks, drop lost ones."""
         s = self.settings
         self._cycle += 1
         high = [d for d in dets if d.conf >= s.conf]
@@ -130,8 +138,10 @@ class CameraTracker:
         return list(self.tracks.values())
 
     def detected_now(self, tr: Track) -> bool:
+        """Was this track seen in the latest round (not just predicted)?"""
         return tr.last_cycle == self._cycle
 
     def reset(self) -> None:
+        """Forget every track (camera went away)."""
         self.tracks.clear()
         self.smoother = Smoother(self.settings.smoother_alpha, self.settings.smoother_max_predict_s, self.settings.smoother_drop_s)

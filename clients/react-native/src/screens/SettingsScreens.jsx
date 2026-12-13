@@ -1,11 +1,11 @@
-import { POSITIONS, powerWarning } from "@da/client";
+import { powerWarning } from "@da/client";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Button, Card, LinkRow, Note, Page, Stepper, SwitchRow, Tile, s as ui } from "../components/ui";
+import { StyleSheet, View } from "react-native";
+import { Button, Card, LinkRow, Note, Page, Stepper, SwitchRow, Tile } from "../components/ui";
 
 /** Slide 34 and the Settings menu. */
 export function SettingsScreen({ da, go, onDisconnect }) {
-  const { settings, updateSettings, client } = da;
+  const { settings, updateSettings } = da;
   if (!settings) {
     return (
       <Page title="Settings" onBack={() => go("live")}>
@@ -63,91 +63,12 @@ export function SettingsScreen({ da, go, onDisconnect }) {
           onPress={() => go("incidents")}
         />
       </Card>
-      <BackupMode client={client} />
       <Button label="Disconnect" kind="outline" onPress={onDisconnect} />
     </Page>
   );
 }
 
-/** Pick a video for each position by name: "front.mp4", "road_left.mov", ... (same as the React app). */
-export function autoPick(videos) {
-  const out = {};
-  for (const p of POSITIONS) {
-    const hit = videos.find((v) => v.name.toLowerCase().includes(p));
-    if (hit) out[p] = hit.path;
-  }
-  return out;
-}
-
-/** Backup mode (FR-S9): the laptop plays video files as the four cameras. */
-function BackupMode({ client }) {
-  const [videos, setVideos] = useState([]);
-  const [folder, setFolder] = useState("videos");
-  const [pick, setPick] = useState({});
-  const [running, setRunning] = useState({});
-  const [msg, setMsg] = useState(null);
-  const refresh = useCallback(async () => {
-    try {
-      const [v, r] = await Promise.all([client.listVideos(), client.getFileSources()]);
-      setVideos(v.videos);
-      setFolder(v.folder);
-      setRunning(r.running);
-      setPick((cur) => (Object.keys(cur).length ? cur : autoPick(v.videos)));
-    } catch (e) {
-      setMsg(e.message);
-    }
-  }, [client]);
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-  const next = (p) => {
-    // tap a position to go through the videos (no dropdown in React Native core)
-    const i = videos.findIndex((v) => v.path === pick[p]);
-    const n = videos[(i + 1) % (videos.length + 1)];
-    setPick({ ...pick, [p]: n?.path });
-  };
-  const start = async () => {
-    const files = Object.fromEntries(Object.entries(pick).filter(([, v]) => v));
-    if (!Object.keys(files).length) return setMsg("Choose at least one video.");
-    try {
-      const r = await client.startFileSources(files);
-      setMsg(`Started: ${r.started.join(", ")}`);
-    } catch (e) {
-      setMsg(e.message);
-    }
-    refresh();
-  };
-  const stop = async () => {
-    await client.stopFileSources().catch(() => {});
-    setMsg("Backup mode stopped.");
-    refresh();
-  };
-  const isRunning = Object.keys(running).length > 0;
-  return (
-    <Card title="Backup mode (no phones)">
-      <Note>
-        The laptop plays videos from the {folder} folder as the four cameras. Tap a camera to change its
-        video.
-      </Note>
-      {POSITIONS.map((p) => (
-        <Pressable key={p} style={ui.row} onPress={() => next(p)}>
-          <Text style={[ui.rowLabel, st.pos]}>{p}</Text>
-          <Text style={[ui.small, ui.grow]} numberOfLines={1}>
-            {videos.find((v) => v.path === pick[p])?.name ?? "none"}
-            {running[p] ? "  · playing" : ""}
-          </Text>
-        </Pressable>
-      ))}
-      <View style={st.buttons}>
-        <Button label="Start" onPress={start} style={ui.grow} />
-        <Button label="Stop" kind="outline" disabled={!isRunning} onPress={stop} style={ui.grow} />
-      </View>
-      {msg ? <Note>{msg}</Note> : null}
-    </Card>
-  );
-}
-
-/** Slide 35: for each object, detect it, announce it, at what distance, and whether to show text. */
+/** Detection and alerts (slide 35): per object detect, announce and alert distance. */
 export function AlertsScreen({ da, go }) {
   const { settings, updateSettings, resetAlerts } = da;
   if (!settings) return null;

@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 num stepDistance(Map a, int dir) =>
     ((a['alert_at_m'] as num).round() + dir).clamp(a['min_m'] as num, a['max_m'] as num);
 
+/// Detection and alerts (slide 35): per object detect, announce and alert distance.
 class AlertsScreen extends StatelessWidget {
   const AlertsScreen({super.key, required this.client});
   final DaClient client;
@@ -21,6 +22,7 @@ class AlertsScreen extends StatelessWidget {
           builder: (context, c) {
             final alerts = ((c.settings?['alerts'] as Map?) ?? const {}).cast<String, dynamic>();
             final allRecommended = alerts.values.every((a) => a['alert_at_m'] == a['recommended_m']);
+            /// Change one object's settings on the server.
             void set(String name, Map<String, dynamic> change) => guard(context, () => c.patchSettings({
                   'alerts': {name: change}
                 }));
@@ -106,6 +108,7 @@ class AlertsScreen extends StatelessWidget {
   }
 }
 
+/// A row title.
 class _Head extends StatelessWidget {
   const _Head(this.text);
   final String text;
@@ -116,6 +119,7 @@ class _Head extends StatelessWidget {
       );
 }
 
+/// The "Safety" badge.
 class _Badge extends StatelessWidget {
   const _Badge(this.text, this.color);
   final String text;

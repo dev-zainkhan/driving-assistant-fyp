@@ -8,6 +8,7 @@ import { newVoiceState, nextAnnouncement } from "./logic";
 let started = false;
 let speaking = false;
 
+/** Set up the phone's text-to-speech once. */
 function start() {
   if (started) return;
   started = true;

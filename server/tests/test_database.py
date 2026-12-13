@@ -202,29 +202,6 @@ def test_database_rows_and_advanced():
         json.dumps(adv)
 
 
-def test_sample_incident_flow(tmp_path, monkeypatch):
-    import app.api.rest as rest
-
-    monkeypatch.setattr(rest, "INCIDENTS_DIR", tmp_path / "incidents")
-    with client() as c:
-        with c.websocket_connect("/ws/viewer") as viewer:
-            viewer.receive_json(), viewer.receive_json()
-            inc = c.post("/api/incidents/sample", json={"cause": "hard_jolt"}).json()
-            assert inc["cause"] == "hard_jolt" and len(inc["warnings"]) == 3
-            for _ in range(10):
-                m = viewer.receive_json()
-                if m["type"] == "incident":
-                    assert m["id"] == inc["id"]
-                    break
-            else:
-                raise AssertionError("no incident message")
-        for cam in inc["videos"]:
-            r = c.get(f"/api/incidents/{inc['id']}/video/{cam}")
-            assert r.status_code == 200 and len(r.content) > 1000
-        assert c.get(f"/api/incidents/{inc['id']}/video/top").status_code == 404
-        assert c.post("/api/incidents/sample", json={"cause": "crash"}).status_code == 400
-
-
 def test_peripheral_vision_warns_earlier_on_the_sides():
     from app.core.detector import Detection
     from app.core.tracker import CameraTracker

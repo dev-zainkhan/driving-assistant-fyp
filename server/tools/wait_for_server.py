@@ -11,6 +11,7 @@ import urllib.request
 
 
 def main() -> int:
+    """Wait until the server answers /api/health."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8000")
     ap.add_argument("--seconds", type=int, default=120)

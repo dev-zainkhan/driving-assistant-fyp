@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CameraNotFoundPage } from "../../../src/screens/SetupPages";
 import { useDA, useGo } from "../../../src/DAProvider";
 
+/** Camera not found page with the missing cameras from the address. */
 function NotFound() {
   const { da } = useDA();
   const go = useGo();
@@ -12,6 +13,7 @@ function NotFound() {
   return <CameraNotFoundPage da={da} go={go} missing={missing} />;
 }
 
+/** Route /setup/camera-not-found. */
 export default function Page() {
   return (
     <Suspense>

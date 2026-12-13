@@ -15,6 +15,7 @@ const _visionTypes = [
   ('night_vision', 'Night vision', 'Use the night camera view all the time', Icons.nightlight_outlined),
 ];
 
+/// What the app changes for the chosen vision types.
 String visionEffect(Map<String, dynamic> v) {
   final parts = <String>[];
   if (v['peripheral_vision'] == true) parts.add('side warnings start 1.5× earlier');
@@ -103,6 +104,7 @@ class VisionTypeScreen extends StatelessWidget {
   }
 }
 
+/// Go back to the start screen (change server).
 void _backToStart(BuildContext context, Session session) {
   session.dispose();
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const StartScreen()), (_) => false);
@@ -117,6 +119,7 @@ class SystemCheckScreen extends StatefulWidget {
   State<SystemCheckScreen> createState() => _SystemCheckScreenState();
 }
 
+/// Runs the system check one item after another.
 class _SystemCheckScreenState extends State<SystemCheckScreen> {
   static const _items = [
     ('server', 'Server', Icons.dns_outlined),
@@ -136,6 +139,7 @@ class _SystemCheckScreenState extends State<SystemCheckScreen> {
     _run();
   }
 
+  /// Check the cameras, the server and the speaker.
   Future<void> _run() async {
     final client = widget.session.client;
     setState(() {
@@ -169,6 +173,7 @@ class _SystemCheckScreenState extends State<SystemCheckScreen> {
     }
   }
 
+  /// Go on to the live view, or to Camera not found.
   void _continue() {
     final missing = [for (final p in positions) if (_result[p] != true) p];
     final next = missing.isEmpty
@@ -253,6 +258,7 @@ class CameraNotFoundScreen extends StatefulWidget {
   State<CameraNotFoundScreen> createState() => _CameraNotFoundScreenState();
 }
 
+/// Waits for the missing camera to come online.
 class _CameraNotFoundScreenState extends State<CameraNotFoundScreen> {
   @override
   void initState() {

@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import random
-import sys
 import time
 from pathlib import Path
 
@@ -38,6 +37,7 @@ IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 # ---------------- dataset ----------------
 def load_names(data_dir: Path) -> list[str]:
+    """The class names of a dataset."""
     import yaml
 
     names = yaml.safe_load((data_dir / "data.yaml").read_text(encoding="utf8"))["names"]
@@ -74,6 +74,7 @@ def read_labels(path: Path) -> np.ndarray:
 
 
 def pick_frames(imgs: Path, labs: Path, n: int, seed: int) -> list[tuple[Path, Path]]:
+    """The labelled pictures to test on."""
     pairs = sorted((p, labs / (p.stem + ".txt")) for p in imgs.iterdir() if p.suffix.lower() in IMG_EXT)
     pairs = [(i, l) for i, l in pairs if l.exists()]
     if len(pairs) < n:
@@ -84,6 +85,7 @@ def pick_frames(imgs: Path, labs: Path, n: int, seed: int) -> list[tuple[Path, P
 
 # ---------------- AP ----------------
 def iou(box: np.ndarray, boxes: np.ndarray) -> np.ndarray:
+    """Overlap of one box with many boxes."""
     x1 = np.maximum(box[0], boxes[:, 0])
     y1 = np.maximum(box[1], boxes[:, 1])
     x2 = np.minimum(box[2], boxes[:, 2])
@@ -130,6 +132,7 @@ def average_precision(scored: list[tuple[float, bool]], n_gt: int) -> float:
 
 
 def precision_recall(scored: list[tuple[float, bool]], n_gt: int, conf: float) -> tuple[float, float]:
+    """Precision and recall at a confidence."""
     kept = [tp for c, tp in scored if c >= conf]
     tp = sum(kept)
     p = tp / len(kept) if kept else float("nan")
@@ -139,6 +142,7 @@ def precision_recall(scored: list[tuple[float, bool]], n_gt: int, conf: float) -
 
 # ---------------- main ----------------
 def main() -> None:
+    """Measure how well our road objects model finds each class (mAP)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default=str(ROOT / "server" / "weights" / "road_objects.pt"))
     ap.add_argument("--data", default=str(ROOT / "datasets" / "road_objects"))
@@ -200,6 +204,7 @@ def main() -> None:
     m = float(np.mean([r["ap50"] for r in with_gt])) if with_gt else float("nan")
 
     def f(x: float) -> str:
+        """A number for the table (dash if missing)."""
         return "  -  " if x != x else f"{x:.3f}"
 
     print(f"\nmodel  {args.model}\ndata   {data_dir} ({args.split}), {len(frames)} frames, seed {args.seed}")

@@ -28,6 +28,7 @@ GIT_OPENSSL = [Path(r"C:\Program Files\Git\usr\bin\openssl.exe"), Path(r"C:\Prog
 
 
 def find_openssl() -> str | None:
+    """Find openssl (comes with Git for Windows)."""
     found = shutil.which("openssl")
     if found:
         return found
@@ -67,12 +68,14 @@ def san(hosts: list[str]) -> str:
 
 
 def openssl_args(openssl: str, hosts: list[str], cert: Path, key: Path, days: int = 825) -> list[str]:
+    """The openssl command for a self-signed certificate."""
     return [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", str(days),
             "-keyout", str(key), "-out", str(cert), "-subj", "/CN=Driving Assistant (self-signed)",
             "-addext", f"subjectAltName={san(hosts)}"]
 
 
 def main() -> int:
+    """Make the HTTPS certificate phones need to send motion sensors."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("hosts", nargs="*", help="addresses or names the phones use (default: this laptop's)")
     ap.add_argument("--out", type=Path, default=CERT_DIR)

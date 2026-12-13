@@ -5,6 +5,7 @@ import { LiveView } from "../src/components/LiveView";
 import { StartScreen } from "../src/components/StartScreen";
 import { defaultServer, firstPageAfterStart, rememberServer, useDA, useGo } from "../src/DAProvider";
 
+/** Route /: the start screen, then the live view. */
 export default function HomePage() {
   const { server, setServer, da, demo, setDemo } = useDA();
   const go = useGo();

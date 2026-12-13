@@ -8,6 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import 'protocol.dart';
 
+/// The Detection and alerts row of a warning code.
 String? groupOfCode(String code) {
   if (code.startsWith('PERSON_')) return 'people';
   if (code.startsWith('VEHICLE_')) return 'vehicles';
@@ -29,6 +30,7 @@ String spokenText(CameraWarning w) => w.text
     .replaceAllMapped(RegExp(r' on (left|right)$'), (m) => ' on the ${m[1]}')
     .replaceAllMapped(RegExp(r'(\d+) m$'), (m) => '${m[1]} metres');
 
+/// Memory for the calm voice rules (what was said and when).
 class VoiceState {
   final Map<String, Set<String>> active = {};
   final Map<String, double> lastByCode = {};
@@ -76,6 +78,7 @@ String? nextAnnouncement(
 /// Falls back to the system alert sound where that channel is missing.
 const MethodChannel _beepChannel = MethodChannel('da/beep');
 
+/// Short beep before a spoken warning (Android ToneGenerator, MainActivity.kt).
 Future<void> beep(double volume) async {
   try {
     await _beepChannel.invokeMethod('beep', {'volume': volume});
@@ -84,6 +87,7 @@ Future<void> beep(double volume) async {
   }
 }
 
+/// Speaks new warnings with the phone's text-to-speech.
 class Voice {
   final FlutterTts _tts = FlutterTts();
   final VoiceState state = VoiceState();
@@ -107,6 +111,7 @@ class Voice {
     await say(sentence, settings);
   }
 
+  /// Say a sentence at the set volume and speed (if Voice is on).
   Future<void> say(String text, Map<String, dynamic>? settings) async {
     if (settings?['voice'] == false) return;
     final volume = ((settings?['volume'] as num?) ?? 0.85).toDouble();

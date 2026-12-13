@@ -37,6 +37,7 @@ class SlotPicture {
   void changed() => repaint.value++;
 }
 
+/// One camera slot: its pictures with boxes, or its processed video.
 class CameraSlot extends StatefulWidget {
   const CameraSlot({
     super.key,
@@ -69,6 +70,7 @@ class CameraSlot extends StatefulWidget {
   State<CameraSlot> createState() => _CameraSlotState();
 }
 
+/// Decodes the newest picture and keeps its boxes.
 class _CameraSlotState extends State<CameraSlot> {
   final SlotPicture _pic = SlotPicture();
   StreamSubscription? _frameSub;
@@ -94,6 +96,7 @@ class _CameraSlotState extends State<CameraSlot> {
     });
   }
 
+  /// Turn a JPEG into a picture to draw (newest only).
   Future<void> _decode(Uint8List jpeg) async {
     _decoding = true;
     try {
@@ -190,6 +193,7 @@ class _CameraSlotState extends State<CameraSlot> {
   }
 }
 
+/// The camera letter (F, B, L, R).
 class _Badge extends StatelessWidget {
   const _Badge(this.position, {required this.live});
   final String position;
@@ -207,6 +211,7 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// Draws the picture (cover), road area and boxes.
 class _SlotPainter extends CustomPainter {
   _SlotPainter(this.pic, this.focusY, this.night) : super(repaint: pic.repaint);
   final SlotPicture pic;

@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import shutil
-import time
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -12,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from app.config import INCIDENTS_DIR, REPO_DIR, VIDEOS_DIR
-from app.models.schemas import IncidentWarning, Settings
+from app.models.schemas import Settings
 from app.core import protocol
 from app.core.protocol import POSITIONS
 
@@ -22,11 +20,13 @@ router = APIRouter(prefix="/api")
 
 
 def _rt(request: Request):
+    """The shared Runtime (cameras, models, database) of the app that got this request."""
     return request.app.state.runtime
 
 
 @router.get("/health")
 def health(request: Request) -> dict:
+    """GET /api/health: is the server up, is the GPU used, is the detector ready, is the laptop on battery. Every app's start screen calls it before connecting."""
     rt = _rt(request)
     return {
         "status": "ok",
@@ -40,11 +40,13 @@ def health(request: Request) -> dict:
 
 @router.get("/status")
 def status(request: Request) -> dict:
+    """GET /api/status: each camera online or offline with its pictures per second, checks per second and delay (System status, phone camera page)."""
     return _rt(request).status_json()
 
 
 @router.get("/settings")
 def get_settings(request: Request) -> dict:
+    """GET /api/settings: every setting as one JSON object (the apps load it when they open)."""
     return _rt(request).settings.model_dump()
 
 
@@ -53,6 +55,7 @@ NOT_EDITABLE = {"model", "device"}
 
 
 def deep_merge(base: dict, patch: dict) -> dict:
+    """Merge a partial settings change into the full settings, nested objects included."""
     out = dict(base)
     for k, v in patch.items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
@@ -63,6 +66,7 @@ def deep_merge(base: dict, patch: dict) -> dict:
 
 
 def _bad(code: str, message: str, status: int = 400) -> HTTPException:
+    """An API error in the one shape every app understands: {"error": {"code", "message"}}."""
     return HTTPException(status, detail={"code": code, "message": message})
 
 
@@ -140,6 +144,7 @@ def reset_advanced(request: Request) -> dict:
 # ---------------- saved incidents (slides 45-47) ----------------
 @router.get("/incidents")
 def list_incidents(request: Request, limit: int = 100) -> dict:
+    """GET /api/incidents: saved incidents, newest first, and how many there are (Saved incidents screen)."""
     db = _rt(request).db
     items = db.list_incidents(limit=max(1, min(limit, 1000)))
     return {"count": db.count_incidents(), "incidents": [i.model_dump(mode="json") for i in items]}
@@ -162,6 +167,7 @@ async def save_incident(request: Request, body: dict[str, Any] | None = None) ->
 
 @router.get("/incidents/{incident_id}")
 def get_incident(request: Request, incident_id: int) -> dict:
+    """GET /api/incidents/{id}: one incident with its four videos and the warnings before it (playback screen)."""
     inc = _rt(request).db.get_incident(incident_id)
     if inc is None:
         raise _bad("NOT_FOUND", f"incident {incident_id} not found", 404)
@@ -170,12 +176,14 @@ def get_incident(request: Request, incident_id: int) -> dict:
 
 @router.delete("/incidents/{incident_id}", status_code=204)
 def delete_incident(request: Request, incident_id: int) -> Response:
+    """DELETE /api/incidents/{id}: remove an incident with its videos and warnings."""
     if not _rt(request).db.delete_incident(incident_id, files_root=INCIDENTS_DIR):
         raise _bad("NOT_FOUND", f"incident {incident_id} not found", 404)
     return Response(status_code=204)
 
 
 def _incident_file(request: Request, incident_id: int, rel: str | None):
+    """Send one file of an incident's folder, never a file outside it."""
     if not rel:
         raise _bad("NOT_FOUND", "file not found", 404)
     path = (INCIDENTS_DIR / rel).resolve()
@@ -202,107 +210,15 @@ def incident_picture(request: Request, incident_id: int):
     return _incident_file(request, incident_id, inc.front_picture)
 
 
-SAMPLE_WARNINGS = [
-    IncidentWarning(camera="front", time_in_video_s=-9, message="Person crossing", distance_m=9, colour="yellow"),
-    IncidentWarning(camera="front", time_in_video_s=-5, message="Person crossing", distance_m=6, colour="orange", was_spoken=True),
-    IncidentWarning(camera="back", time_in_video_s=-3, message="Motorbike behind", distance_m=7, colour="yellow"),
-]
-
-
-@router.post("/incidents/sample")
-def create_sample_incident(request: Request, body: dict[str, Any] | None = None) -> dict:
-    """DEMO ONLY: save a sample incident from the test videos (videos/test/*.webm), so the
-    "Incident saved" notice, the list and the playback screen can be shown before the real
-    90-second recorder exists. Not used by the real driving flow."""
-    import cv2
-
-    rt = _rt(request)
-    cause = (body or {}).get("cause", "sudden_brake")
-    if cause not in ("sudden_brake", "hard_jolt", "saved_by_driver"):
-        raise _bad("INVALID_CAUSE", "cause must be sudden_brake, hard_jolt or saved_by_driver")
-    # WebM test videos if there, else the backup videos (H.264 MP4); browsers play both
-    sources = {}
-    for cam in POSITIONS:
-        for src in (VIDEOS_DIR / "test" / f"{cam}.webm", VIDEOS_DIR / "backup" / f"{cam}.mp4"):
-            if src.is_file():
-                sources[cam] = src
-                break
-    length_s = 90
-    if "front" in sources:
-        cap = cv2.VideoCapture(str(sources["front"]))
-        frames, fps = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS) or 30
-        cap.release()
-        if frames > 0:
-            length_s = max(1, round(frames / fps))
-    # warnings are given as seconds before the end of the video
-    warnings = [w.model_copy(update={"time_in_video_s": max(0, length_s + w.time_in_video_s)}) for w in SAMPLE_WARNINGS]
-    iid = rt.db.add_incident(cause, datetime.now(), length_s=length_s, warnings=warnings)
-    folder = INCIDENTS_DIR / str(iid)
-    folder.mkdir(parents=True, exist_ok=True)
-    videos = {}
-    for cam, src in sources.items():
-        shutil.copyfile(src, folder / f"{cam}{src.suffix}")
-        videos[cam] = f"{iid}/{cam}{src.suffix}"
-    picture = None
-    if "front" in sources:
-        cap = cv2.VideoCapture(str(sources["front"]))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, cap.get(cv2.CAP_PROP_FRAME_COUNT) - 1))
-        ok, img = cap.read()
-        cap.release()
-        if ok:
-            cv2.imwrite(str(folder / "front.jpg"), img)
-            picture = f"{iid}/front.jpg"
-    with rt.db.connect() as con:
-        for cam, rel in videos.items():
-            con.execute("INSERT INTO incident_videos (incident, camera, video_file) VALUES (?, ?, ?)", (iid, cam, rel))
-        con.execute("UPDATE incidents SET front_picture = ? WHERE id = ?", (picture, iid))
-    msg = {"type": "incident", "id": iid, "cause": cause, "camera": None, "codes": [], "ts": int(time.time() * 1000)}
-    if rt.loop is not None:
-        rt.loop.call_soon_threadsafe(rt.broadcaster.publish_json, msg)
-    return rt.db.get_incident(iid).model_dump(mode="json")
-
-
 @router.get("/sources/videos")
 def list_videos() -> dict:
-    """Video files in the repo's videos/ folder, for backup mode. Paths are relative to the repo."""
+    """GET /api/sources/videos: every video in the videos/ folder (backup videos and uploads) for the /camera page."""
     files = []
     if VIDEOS_DIR.is_dir():
         for f in sorted(VIDEOS_DIR.rglob("*")):
             if f.is_file() and f.suffix.lower() in VIDEO_EXTS:
                 files.append({"path": f.relative_to(REPO_DIR).as_posix(), "name": f.name, "size_mb": round(f.stat().st_size / 1e6, 1)})
     return {"folder": VIDEOS_DIR.relative_to(REPO_DIR).as_posix(), "videos": files}
-
-
-@router.get("/sources/files")
-def file_sources_status(request: Request) -> dict:
-    fs = _rt(request).file_sources
-    return {"running": {pos: src.path.name for pos, (src, _) in fs.sources.items()}}
-
-
-@router.post("/sources/files")
-async def start_file_sources(request: Request, body: dict[str, str], backup: bool = False) -> dict:
-    """Play server videos as cameras, live (detection runs on them). `?backup=true`: only for
-    cameras that have no video chosen on /camera (those play it processed, app/core/playlist.py)."""
-    bad = [k for k in body if k not in POSITIONS]
-    if bad:
-        raise HTTPException(400, detail={"code": "BAD_POSITION", "message": f"unknown positions: {bad}"})
-    if not body:
-        raise HTTPException(400, detail={"code": "EMPTY", "message": "give at least one position: path"})
-    rt = _rt(request)
-    pl = rt.playlist() if backup and rt.settings.replay_uploads else {}
-    uploaded = [cam for cam, path in pl.items() if path]
-    wanted = {pos: path for pos, path in body.items() if pos not in uploaded}
-    try:
-        started = await rt.file_sources.start(wanted) if wanted else []
-    except FileNotFoundError as e:
-        raise HTTPException(404, detail={"code": "NOT_FOUND", "message": str(e)})
-    return {"started": started, "uploaded": sorted(uploaded)}
-
-
-@router.delete("/sources/files")
-def stop_file_sources(request: Request) -> dict:
-    stopped = _rt(request).file_sources.stop_all()
-    return {"stopped": True, "positions": stopped}
 
 
 # ---------------- which video plays as which camera (page /camera, app/core/playlist.py) ----------------
@@ -387,6 +303,7 @@ async def upload_video(request: Request, name: str, camera: str | None = None) -
 
 @router.get("/videos/jobs")
 def list_video_jobs(request: Request) -> dict:
+    """GET /api/videos/jobs: every processed or waiting video and whether the detector is ready (/camera page)."""
     rt = _rt(request)
     return {"detector": rt.detector_state(), "jobs": rt.video_jobs.list()}
 
@@ -409,6 +326,7 @@ def add_video_job(request: Request, body: dict[str, Any]) -> dict:
 
 @router.get("/videos/jobs/{job_id}")
 def get_video_job(request: Request, job_id: str) -> dict:
+    """GET /api/videos/jobs/{id}: one video's progress (0..1) while it is checked."""
     job = _rt(request).video_jobs.get(job_id)
     if job is None:
         raise _bad("NOT_FOUND", f"job {job_id} not found", 404)

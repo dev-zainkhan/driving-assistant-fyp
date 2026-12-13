@@ -11,3 +11,8 @@ clients/flutter_app/build/
 clients/flutter_app/.dart_tool/
 clients/flutter_app/.flutter-plugins*
 server/weights/easyocr/
+clients/react-native/android/app/build/
+clients/react-native/android/build/
+clients/react-native/android/.gradle/
+clients/react-native/android/app/.cxx/
+*.apk

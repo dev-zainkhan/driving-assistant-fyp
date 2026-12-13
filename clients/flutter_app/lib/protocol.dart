@@ -13,6 +13,7 @@ const List<String> positions = ['front', 'left', 'right', 'back'];
 const Map<String, String> badges = {'front': 'F', 'left': 'L', 'right': 'R', 'back': 'B'};
 const Map<String, String> cameraNames = {'front': 'Front', 'left': 'Left', 'right': 'Right', 'back': 'Back'};
 
+/// A binary frame that does not follow the protocol.
 class ProtocolError implements Exception {
   ProtocolError(this.message);
   final String message;
@@ -113,6 +114,7 @@ class BoardMessage {
   final String text;
   final String lang; // en | ur
   final String? say; // phrase to speak, e.g. "No entry" (absent from older servers)
+  /// Read a `board` message.
   static BoardMessage fromJson(Map<String, dynamic> m) =>
       BoardMessage(m['text'] as String? ?? '', m['lang'] as String? ?? 'en', m['say'] as String?);
 
@@ -139,6 +141,7 @@ InfoBanner? laneBanner(CameraWarning? front) {
   return InfoBanner(front!.level == 'danger' ? 'red' : 'blue', front.text, '$arrow Moving into the $side lane');
 }
 
+/// The blue or red banner for road info on the front camera (signs, lights).
 InfoBanner? roadInfoBanner(CameraWarning? front) {
   final codes = front?.codes ?? const <String>[];
   final lane = laneBanner(front);
@@ -155,6 +158,7 @@ InfoBanner? roadInfoBanner(CameraWarning? front) {
   return null;
 }
 
+/// The boxes and warning of one picture (`overlay` message).
 class CameraOverlay {
   CameraOverlay(this.camera, this.objects, [this.road = const []]);
   final String camera;

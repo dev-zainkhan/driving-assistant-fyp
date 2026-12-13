@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { Icon } from "../components/Icon";
 import { DEMOS } from "../demo";
 import { PageHeader } from "./common";
 
+/** One button row of the demo list. */
 function Row({ title, note, onClick }) {
   return (
     <button className="lp-row demo-row" onClick={onClick}>
@@ -20,16 +20,6 @@ function Row({ title, note, onClick }) {
  * shown to the supervisor even where detection is not built yet (phase 3 and 4).
  */
 export function DemoPage({ da, go, onDemo }) {
-  const [msg, setMsg] = useState(null);
-  const sampleIncident = async (cause) => {
-    go("live"); // the live view shows the "Incident saved" notice (slide 45)
-    try {
-      await da.client.createSampleIncident(cause);
-    } catch (e) {
-      setMsg(e.message);
-    }
-  };
-
   return (
     <div className="lp">
       <PageHeader title="Demo screens" onBack={() => go("settings")} />
@@ -64,22 +54,11 @@ export function DemoPage({ da, go, onDemo }) {
           <h2>
             <Icon name="video" /> Incidents
           </h2>
-          <Row
-            title="Incident saved: sudden brake"
-            note="Slide 45 · demo videos"
-            onClick={() => sampleIncident("sudden_brake")}
-          />
-          <Row
-            title="Incident saved: by driver"
-            note="Slide 45 · demo videos"
-            onClick={() => sampleIncident("saved_by_driver")}
-          />
           <Row title="Saved incidents" note="Slides 46-47" onClick={() => go("incidents")} />
           <Row title="Park to watch videos" note="Slide 48" onClick={() => go("not-driving")} />
           <p className="lp-note">AR mirror (slide 18): tap the live view, then the windscreen button.</p>
         </section>
       </div>
-      {msg && <p className="lp-error">{msg}</p>}
     </div>
   );
 }

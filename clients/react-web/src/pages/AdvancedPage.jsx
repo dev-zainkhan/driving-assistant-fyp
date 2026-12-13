@@ -24,6 +24,7 @@ export function clampToStep(value, { min, max, step }) {
   return Math.round(snapped * 1000) / 1000;
 }
 
+/** One fine-tuning number: a slider or a yes/no switch, saved when let go. */
 function NumberRow({ row, onSave }) {
   const [text, setText] = useState(String(row.value));
   useEffect(() => setText(String(row.value)), [row.value]);

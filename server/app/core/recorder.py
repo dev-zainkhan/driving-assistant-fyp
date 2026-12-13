@@ -39,7 +39,9 @@ log = logging.getLogger("da.recorder")
 
 
 class IncidentRecorder:
+    """Keeps the last 90 seconds of every camera and writes them as videos when an incident is saved."""
     def __init__(self, rt: "Runtime", folder: Path) -> None:
+        """Empty picture buffers and one writer thread."""
         self.rt = rt
         self.folder = folder
         self._frames: dict[str, deque] = {p: deque() for p in POSITIONS}  # (time s, jpeg bytes)
@@ -56,6 +58,7 @@ class IncidentRecorder:
 
     # ---------------- collecting (event loop) ----------------
     def add(self, position: str, jpeg: bytes, now: float | None = None) -> None:
+        """Keep a camera picture in the last-90-seconds buffer (only record_fps of them)."""
         now = time.time() if now is None else now
         s = self.rt.settings
         if now - self._last_kept[position] < 1.0 / max(1.0, s.record_fps) - 1e-3:
@@ -127,6 +130,7 @@ class IncidentRecorder:
         return status != "dropped"
 
     def _publish(self, msg: dict) -> None:
+        """Send an incident message to the apps from the writer thread."""
         if self.rt.loop is not None:
             self.rt.loop.call_soon_threadsafe(self.rt.broadcaster.publish_json, msg)
 
@@ -142,6 +146,7 @@ class IncidentRecorder:
 
     @property
     def saving(self) -> bool:
+        """Is an incident being written now?"""
         return self._busy
 
     @staticmethod
@@ -170,6 +175,7 @@ class IncidentRecorder:
         return True
 
     def _write(self, cause: str, now: float, frames: dict, warnings: list, detail: dict | None = None) -> None:
+        """Write one incident's videos, front picture and warnings, then tell the apps."""
         try:
             start = min(buf[0][0] for buf in frames.values())
             length = max(1, round(now - start))

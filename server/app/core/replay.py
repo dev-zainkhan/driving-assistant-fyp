@@ -1,7 +1,7 @@
 """Chosen videos play in the apps as their camera, with the boxes saved when they were processed.
 
 Each camera's video is chosen on /camera (app/core/playlist.py; the four backup videos by default).
-When it is processed, the server plays it as that camera (a file source, like backup mode) and,
+When it is processed, the server plays it as that camera (a file source) and,
 instead of running the models again, sends the saved boxes and warnings for each picture (by its
 time in the video). So the apps show the full processed result at 30 fps and the GPU stays free.
 """
@@ -35,10 +35,12 @@ class Replay:
 
     @classmethod
     def from_result(cls, camera: str, job_id: str, result: dict, stream_w: int, stream_h: int) -> "Replay":
+        """Get a processed result ready to play inside the stream picture size."""
         tf = fit_transform(result.get("width") or stream_w, result.get("height") or stream_h, stream_w, stream_h)
         return cls(camera=camera, job_id=job_id, name=result.get("name", ""), frames=result.get("frames", []), transform=tf)
 
     def _box(self, box) -> list[float]:
+        """Move a saved box into the stream picture (which may have black bars)."""
         ox, oy, sx, sy = self.transform
         x1, y1, x2, y2 = box
         return [round(ox + x1 * sx, 4), round(oy + y1 * sy, 4), round(ox + x2 * sx, 4), round(oy + y2 * sy, 4)]

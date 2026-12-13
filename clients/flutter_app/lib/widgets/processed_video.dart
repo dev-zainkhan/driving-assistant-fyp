@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 /// url -> the downloaded file (each processed video is fetched once per app run).
 final Map<String, Future<File>> _downloads = {};
 
+/// Download a processed video once into the app's cache folder.
 Future<File> _download(String url, void Function(double) onProgress) {
   return _downloads.putIfAbsent(url, () async {
     final dir = Directory('${Directory.systemTemp.path}/processed'); // the app's cache folder on Android
@@ -43,6 +44,7 @@ Future<File> _download(String url, void Function(double) onProgress) {
   });
 }
 
+/// A slot's processed video, looping.
 class ProcessedVideo extends StatefulWidget {
   const ProcessedVideo({super.key, required this.url});
   final String url;
@@ -51,6 +53,7 @@ class ProcessedVideo extends StatefulWidget {
   State<ProcessedVideo> createState() => _ProcessedVideoState();
 }
 
+/// Downloads the file, then plays it.
 class _ProcessedVideoState extends State<ProcessedVideo> {
   VideoPlayerController? _player;
   double _progress = 0;
@@ -68,6 +71,7 @@ class _ProcessedVideoState extends State<ProcessedVideo> {
     if (old.url != widget.url) _load();
   }
 
+  /// Download and start the video (again when the url changes).
   Future<void> _load() async {
     final url = widget.url;
     final old = _player;
@@ -119,6 +123,7 @@ class _ProcessedVideoState extends State<ProcessedVideo> {
   }
 }
 
+/// A small label in the middle of the slot.
 class _Tag extends StatelessWidget {
   const _Tag(this.text);
   final String text;

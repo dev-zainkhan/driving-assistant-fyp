@@ -39,6 +39,7 @@ FLAT_GROUPS = frozenset({"potholes", "speed_breakers"})  # lie on the road
 
 
 def code_for(camera: str, tr: Track) -> str:
+    """The warning code of a track (e.g. PERSON_AHEAD) for this camera."""
     if tr.group == "traffic_lights":
         return "RED_LIGHT" if tr.state == "red" else "YELLOW_LIGHT"
     if tr.group == "traffic_signs":
@@ -51,6 +52,7 @@ def code_for(camera: str, tr: Track) -> str:
 
 
 def warning_text(camera: str, cls: str, distance_m: float | None, state: str | None = None, label: str | None = None) -> str:
+    """The words shown and spoken for a warning, e.g. "Car ahead, 5 m"."""
     if cls == "road sign":
         return label or "Road sign"
     if cls in ("pothole", "speed breaker"):
@@ -70,6 +72,7 @@ def warning_text(camera: str, cls: str, distance_m: float | None, state: str | N
 
 
 def bottom_centre(box) -> tuple[float, float]:
+    """The point where an object touches the road."""
     return (box[0] + box[2]) / 2, box[3]
 
 
@@ -88,6 +91,7 @@ def point_in_polygon(x: float, y: float, poly) -> bool:
 
 
 def in_zone(settings: Settings, camera: str, group: str, box) -> bool:
+    """Is the object inside the camera's danger area (own lane, or the side zone)?"""
     z = settings.zones.get(f"{camera}_{group}")
     if z is None:
         return True
@@ -228,6 +232,7 @@ def approach_speed(tr: Track, now: float, window_s: float) -> float:
 
 @dataclass(slots=True)
 class _Active:
+    """A warning code that is on, with its level and until when it is held."""
     level: str  # latest level seen for this warning code
     until: float  # the code stays active until then (hold time after the last sighting)
     text: str
@@ -235,17 +240,20 @@ class _Active:
     danger_until: float = 0.0  # orange is kept until then, so the colour does not flicker
 
     def effective(self, now: float) -> str:
+        """Orange is kept for the hold time so the colour does not flicker."""
         return "danger" if now <= self.danger_until else self.level
 
 
 @dataclass
 class CameraWarning:
+    """A camera's warning now: level, codes, text and since when."""
     level: str = "none"
     codes: list[str] = field(default_factory=list)
     text: str = ""
     since: float = 0.0  # seconds (time.time)
 
     def to_json(self) -> dict:
+        """The warning for the warning_state message."""
         return {"level": self.level, "codes": list(self.codes), "text": self.text, "since": int(self.since * 1000)}
 
 
@@ -253,6 +261,7 @@ class WarningEngine:
     """One instance per camera."""
 
     def __init__(self, camera: str, settings: Settings) -> None:
+        """The camera and settings; no warning yet."""
         self.camera = camera
         self.settings = settings
         self.state = CameraWarning()
@@ -261,6 +270,7 @@ class WarningEngine:
         self.road = None  # latest RoadMask from the road model (front/back), set by the runtime
 
     def object_level(self, tr: Track, now: float) -> str:
+        """none, caution (yellow) or danger (orange) for one tracked object."""
         s = self.settings
         alert = s.alerts.get(tr.group)
         if alert is None or tr.hits < s.confirm_detections or tr.distance_m is None:
@@ -384,6 +394,7 @@ class WarningEngine:
         return self._refresh(now)
 
     def _refresh(self, now: float) -> bool:
+        """Drop codes whose hold time is over and work out the camera's warning."""
         for code in [c for c, a in self._active.items() if a.until < now]:
             del self._active[code]
         if self._active:

@@ -22,6 +22,7 @@ export function packCameraFrame(seq, captureTsMs, jpeg) {
   return out;
 }
 
+/** Read a phone picture message (16-byte header + JPEG); used by tests. */
 export function unpackCameraFrame(data) {
   const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (u8.length < CAMERA_HEADER_SIZE) throw new ProtocolError("frame shorter than header");
@@ -50,6 +51,7 @@ export function packViewerFrame(camera, seq, captureTsMs, serverTsMs, jpeg) {
   return out;
 }
 
+/** Read a picture message from the server: camera, numbers, times and the JPEG. */
 export function parseViewerFrame(data) {
   const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (u8.length < VIEWER_HEADER_SIZE) throw new ProtocolError("frame shorter than header");
@@ -67,6 +69,7 @@ export function parseViewerFrame(data) {
   };
 }
 
+/** A JSON message from the server, or null if it is not one. */
 export function parseServerMessage(text) {
   try {
     const m = JSON.parse(text);
@@ -76,10 +79,12 @@ export function parseServerMessage(text) {
   }
 }
 
+/** Bytes as hex text (protocol tests). */
 export function toHex(u8) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Hex text as bytes (protocol tests). */
 export function fromHex(hex) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);

@@ -17,6 +17,7 @@ import { SETUP_DONE_KEY, VisionTypePage } from "./pages/VisionTypePage";
 
 const STORAGE_KEY = "da.server";
 
+/** The server address to start with: the last one used, else this page's own server. */
 function defaultServer() {
   const fromUrl = new URLSearchParams(location.search).get("server");
   if (fromUrl) return fromUrl;
@@ -29,6 +30,7 @@ function defaultServer() {
   return `${location.hostname || "localhost"}:8000`;
 }
 
+/** Was the first-start setup (vision type, system check) done on this browser? */
 function setupDone() {
   try {
     return localStorage.getItem(SETUP_DONE_KEY) === "1";
@@ -66,6 +68,7 @@ export default function App() {
   return <Connected server={server} onDisconnect={() => setServer(null)} />;
 }
 
+/** The app once connected to a server: live view, settings and setup pages. */
 function Connected({ server, onDisconnect }) {
   const da = useDrivingAssistant(server);
   // nav.n changes on every go(), so going to the same page again (e.g. Try again) restarts it.

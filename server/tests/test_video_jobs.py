@@ -213,7 +213,7 @@ def test_chosen_video_is_processed_as_its_camera_then_its_finished_file_plays(tm
         f = c.get(url)
         assert f.status_code == 200 and f.headers["content-type"] == "video/mp4" and len(f.content) > 1000
         assert rt.playlist_brief()["back"]["video_url"] == url  # also in welcome and `playlist` messages
-        assert "back" not in rt.replays and c.get("/api/sources/files").json()["running"] == {}
+        assert "back" not in rt.replays and rt.file_sources.sources == {}
         assert c.get("/api/status").json()["cameras"]["back"]["status"] == "online"  # the setup check finds it
         assert c.get("/api/processed/../x.mp4").status_code == 404
         c.put("/api/playlist", json={"back": None})
@@ -232,14 +232,10 @@ def test_without_ffmpeg_the_chosen_video_is_sent_as_pictures(tmp_path, monkeypat
         c.put("/api/playlist", json={"back": up["path"]})
         run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
         assert _wait(lambda: "back" in rt.replays, 2)
-        assert c.get("/api/sources/files").json()["running"] == {"back": up["name"]}
+        assert list(rt.file_sources.sources) == ["back"]
         assert c.get("/api/playlist").json()["cameras"]["back"]["state"] == "playing"
-        # live server videos with backup=true: not on the camera that has a chosen video
-        write_video(tmp_path / "videos" / "demo.avi", seconds=0.5)
-        r = c.post("/api/sources/files?backup=true", json={"back": "videos/demo.avi", "left": "videos/demo.avi"}).json()
-        assert r == {"started": ["left"], "uploaded": ["back"]}
         c.put("/api/playlist", json={"back": None})  # no video for a camera: it stops
-        assert "back" not in rt.replays and "back" not in c.get("/api/sources/files").json()["running"]
+        assert "back" not in rt.replays and "back" not in rt.file_sources.sources
 
 
 class FakeBoardReader:

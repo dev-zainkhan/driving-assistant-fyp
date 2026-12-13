@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useDA } from "./DAProvider";
 
+/** Shows a page only when connected to a server, else goes back to the start page. */
 export function RequireConnection({ children, showErrors = false }) {
   const { da } = useDA();
   const router = useRouter();

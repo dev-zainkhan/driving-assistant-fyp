@@ -1,10 +1,7 @@
-// Slide 34: Settings (Voice & audio, Detection & alerts, System), plus backup mode.
-import 'dart:async';
+// Slide 34: Settings (Voice & audio, Detection & alerts, System).
 
 import 'package:flutter/material.dart';
 
-import '../client.dart';
-import '../protocol.dart';
 import '../session.dart';
 import '../widgets/common.dart';
 import 'advanced_screen.dart';
@@ -15,10 +12,12 @@ import 'setup_screens.dart';
 import 'start_screen.dart';
 import 'status_screen.dart';
 
+/// Settings (slide 34): voice and audio, and links to the other screens.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
   final Session session;
 
+  /// Open a settings page.
   void _open(BuildContext context, Widget page) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
@@ -115,7 +114,6 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      _BackupMode(client: c),
                       const SizedBox(height: 8),
                       TextButton.icon(
                         onPressed: () {
@@ -138,6 +136,7 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
+/// A link row to another settings page.
 class _Row extends StatelessWidget {
   const _Row(this.title, this.onTap);
   final String title;
@@ -173,6 +172,7 @@ class _SettingSlider extends StatefulWidget {
   State<_SettingSlider> createState() => _SettingSliderState();
 }
 
+/// Keeps a slider value while dragging, saves when let go.
 class _SettingSliderState extends State<_SettingSlider> {
   double? _drag;
 
@@ -195,103 +195,6 @@ class _SettingSliderState extends State<_SettingSlider> {
           setState(() => _drag = null);
           widget.onCommit(double.parse(n.toStringAsFixed(2)));
         },
-      ),
-    ]);
-  }
-}
-
-/// Backup mode: the laptop plays video files as the four cameras (phones or Wi-Fi failed).
-class _BackupMode extends StatefulWidget {
-  const _BackupMode({required this.client});
-  final DaClient client;
-
-  @override
-  State<_BackupMode> createState() => _BackupModeState();
-}
-
-class _BackupModeState extends State<_BackupMode> {
-  List<Map<String, dynamic>> _videos = const [];
-  Map<String, dynamic> _running = const {};
-  final Map<String, String> _pick = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final v = await widget.client.listVideos();
-      final r = await widget.client.getFileSources();
-      if (!mounted) return;
-      setState(() {
-        _videos = ((v['videos'] as List?) ?? const []).cast<Map<String, dynamic>>();
-        _running = (r['running'] as Map?)?.cast<String, dynamic>() ?? const {};
-        for (final p in positions) {
-          _pick[p] ??= _defaultFor(p);
-        }
-      });
-    } catch (_) {}
-  }
-
-  String _defaultFor(String p) {
-    final exact = _videos.where((v) => (v['name'] as String).startsWith(p));
-    if (exact.isNotEmpty) return exact.first['path'] as String;
-    return _videos.isEmpty ? '' : _videos.first['path'] as String;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final running = _running.isNotEmpty;
-    return SectionCard(title: 'Backup mode', icon: Icons.movie_outlined, children: [
-      Text(
-        running
-            ? 'Running: ${_running.entries.map((e) => '${e.key} ${e.value}').join(', ')}'
-            : 'If the phones or Wi-Fi fail, the laptop plays these videos as the four cameras.',
-        style: const TextStyle(color: Colors.black54),
-      ),
-      if (!running && _videos.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Wrap(spacing: 12, runSpacing: 8, children: [
-          for (final p in positions)
-            SizedBox(
-              width: 210,
-              child: DropdownButtonFormField<String>(
-                initialValue: _pick[p]!.isEmpty ? null : _pick[p],
-                isExpanded: true,
-                decoration: InputDecoration(labelText: cameraNames[p], isDense: true, border: const OutlineInputBorder()),
-                items: [
-                  for (final v in _videos)
-                    DropdownMenuItem(value: v['path'] as String, child: Text(v['path'] as String, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() => _pick[p] = v ?? ''),
-              ),
-            ),
-        ]),
-      ],
-      const SizedBox(height: 10),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          onPressed: _videos.isEmpty && !running
-              ? null
-              : () async {
-                  final ok = await guard(context, () async {
-                    if (running) {
-                      await widget.client.stopFileSources();
-                    } else {
-                      await widget.client.startFileSources({
-                        for (final p in positions)
-                          if ((_pick[p] ?? '').isNotEmpty) p: _pick[p]!
-                      });
-                    }
-                  });
-                  if (ok) unawaited(_load());
-                },
-          icon: Icon(running ? Icons.stop : Icons.play_arrow),
-          label: Text(running ? 'Stop backup mode' : 'Start backup mode'),
-        ),
       ),
     ]);
   }

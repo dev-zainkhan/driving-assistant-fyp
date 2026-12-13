@@ -21,10 +21,12 @@ def brightness(img_bgr: np.ndarray) -> float:
 
 
 def is_dark(img_bgr: np.ndarray, level: float) -> bool:
+    """Is the picture darker than the night level (then the AI gets a brightened copy)?"""
     return brightness(img_bgr) < level
 
 
 def _gamma_lut(gamma: float) -> np.ndarray:
+    """The brightening table for a gamma value (made once, then reused)."""
     lut = _LUTS.get(gamma)
     if lut is None:
         lut = np.clip(((np.arange(256) / 255.0) ** (1.0 / gamma)) * 255.0, 0, 255).astype(np.uint8)

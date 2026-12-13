@@ -16,6 +16,7 @@ export const viewport = {
   themeColor: "#0d0f12",
 };
 
+/** The page frame of every route (fonts, styles, the connection). */
 export default function RootLayout({ children }) {
   return (
     <html lang="en">

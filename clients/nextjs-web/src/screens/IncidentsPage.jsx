@@ -8,10 +8,12 @@ export const CAUSE_TEXT = {
   saved_by_driver: "Saved by driver",
 };
 
+/** Seconds as m:ss. */
 function clockText(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** An incident's date and time in words for the list. */
 export function formatWhen(iso) {
   const d = new Date(iso);
   const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });

@@ -399,27 +399,33 @@ DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "driving_assistant.d
 
 
 def _now() -> str:
+    """The time now, for updated_at."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def zone_to_corners(z: Zone) -> list[list[float]]:
+    """A danger area as corner points for the warning_areas table."""
     if z.polygon:
         return [[x, y] for x, y in z.polygon]
     return [[z.x_min, z.y_min], [z.x_max, z.y_min], [z.x_max, z.y_max], [z.x_min, z.y_max]]
 
 
 def object_of_class(cls: str) -> str:
+    """The object_settings row of a YOLO class."""
     return group_of(cls)
 
 
 class Database:
+    """The SQLite file with the settings and saved incidents; only the server opens it."""
     def __init__(self, path: Path | str = DEFAULT_DB) -> None:
+        """Open (or create) the database and its tables."""
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     # ---------------- connection ----------------
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
+        """A short connection for one job (safe from any thread)."""
         with closing(sqlite3.connect(self.path, timeout=5)) as con:
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA foreign_keys = ON")
@@ -458,6 +464,7 @@ class Database:
 
     # ---------------- settings: Settings -> rows ----------------
     def _write(self, con: sqlite3.Connection, s: Settings, overwrite: bool) -> None:
+        """Write every setting into its table."""
         verb = "INSERT OR REPLACE" if overwrite else "INSERT OR IGNORE"
         con.execute(
             f"{verb} INTO general_settings (id, voice_on, beep_on, voice_volume, speech_speed, mirror_on, updated_at, "
@@ -509,6 +516,7 @@ class Database:
                 con.execute("INSERT OR IGNORE INTO advanced_settings VALUES (?, ?, ?, ?)", (field, value, unit, desc))
 
     def save_settings(self, s: Settings) -> None:
+        """Save changed settings."""
         with self.connect() as con:
             self._write(con, s, overwrite=True)
 
@@ -568,6 +576,7 @@ class Database:
     # ---------------- incidents ----------------
     def add_incident(self, cause: str, happened_at: datetime, length_s: int = 90, front_picture: str | None = None,
                      videos: dict[str, str] | None = None, warnings: list[IncidentWarning] | None = None) -> int:
+        """Add an incident and the warnings before it."""
         with self.connect() as con:
             cur = con.execute(
                 "INSERT INTO incidents (cause, happened_at, length_s, front_picture) VALUES (?, ?, ?, ?)",
@@ -585,6 +594,7 @@ class Database:
         return iid
 
     def _incident(self, con: sqlite3.Connection, row: sqlite3.Row, full: bool) -> Incident:
+        """An incident row with its videos and warnings."""
         videos = {r["camera"]: r["video_file"] for r in con.execute(
             "SELECT camera, video_file FROM incident_videos WHERE incident = ?", (row["id"],))}
         warnings = []
@@ -598,15 +608,18 @@ class Database:
                         length_s=row["length_s"], front_picture=row["front_picture"], videos=videos, warnings=warnings)
 
     def list_incidents(self, limit: int = 100) -> list[Incident]:
+        """Incidents, newest first."""
         with self.connect() as con:
             rows = con.execute("SELECT * FROM incidents ORDER BY happened_at DESC, id DESC LIMIT ?", (limit,)).fetchall()
             return [self._incident(con, r, full=False) for r in rows]
 
     def count_incidents(self) -> int:
+        """How many incidents are saved."""
         with self.connect() as con:
             return con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
 
     def get_incident(self, iid: int) -> Incident | None:
+        """One incident with everything."""
         with self.connect() as con:
             row = con.execute("SELECT * FROM incidents WHERE id = ?", (iid,)).fetchone()
             return self._incident(con, row, full=True) if row else None
@@ -621,6 +634,7 @@ class Database:
 
     # ---------------- for reports and debugging ----------------
     def table_counts(self) -> dict[str, int]:
+        """Rows in every table (tests and checks)."""
         with self.connect() as con:
             names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
             return {n: con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0] for n in names}

@@ -50,6 +50,7 @@ class RoadMask:
         return bool(self.grid[gy0 : gy1 + 1, gx0 : gx1 + 1].any())
 
     def fresh(self, now: float, max_age_s: float) -> bool:
+        """Is this road result recent enough to use?"""
         return now - self.t <= max_age_s
 
     @property
@@ -99,6 +100,7 @@ class RoadSegmenter:
     """Loads TwinLiteNet once and turns a BGR picture into a RoadMask."""
 
     def __init__(self, device: str) -> None:
+        """Load TwinLiteNet on the GPU (or CPU)."""
         import torch
 
         from app.vision.twinlite import TwinLiteNet
@@ -117,6 +119,7 @@ class RoadSegmenter:
         log.info("road model loaded on %s", device)
 
     def predict(self, img_bgr: np.ndarray, t: float | None = None, min_area: float = 0.01) -> RoadMask:
+        """Find the drivable road in one picture."""
         torch = self.torch
         t0 = time.perf_counter()
         img = cv2.resize(img_bgr, (MODEL_W, MODEL_H)) if img_bgr.shape[:2] != (MODEL_H, MODEL_W) else img_bgr
@@ -132,4 +135,5 @@ class RoadSegmenter:
         return RoadMask(grid=grid, t=time.time() if t is None else t, polygons=outline(grid), lanes=lanes)
 
     def warmup(self) -> None:
+        """Run the model once on a black picture so the first real one is not slow."""
         self.predict(np.zeros((MODEL_H, MODEL_W, 3), dtype=np.uint8))

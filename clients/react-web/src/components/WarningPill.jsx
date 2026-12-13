@@ -1,3 +1,4 @@
+/** The coloured warning label on a camera slot (orange, yellow or blue). */
 export function WarningPill({ level, text, compact }) {
   // Side strips are narrow: show only the object name ("Car"), like the slides.
   const shown = compact ? text.replace(/ on (left|right)$/, "") : text;

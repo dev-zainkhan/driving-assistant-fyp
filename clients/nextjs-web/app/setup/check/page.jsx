@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { SystemCheckPage } from "../../../src/screens/SetupPages";
 import { useDA, useGo } from "../../../src/DAProvider";
 
+/** System check page. */
 function Check() {
   const { da } = useDA();
   const go = useGo();
@@ -12,6 +13,7 @@ function Check() {
   return <SystemCheckPage key={t} da={da} go={go} />;
 }
 
+/** Route /setup/check. */
 export default function Page() {
   return (
     <Suspense>

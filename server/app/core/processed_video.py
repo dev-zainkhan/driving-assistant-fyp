@@ -38,6 +38,7 @@ CRF = 27  # H.264 quality (higher = smaller); about 3-5 MB per minute at 640 px
 
 
 def clock(t: float) -> str:
+    """Seconds as m:ss for the time shown in the video."""
     t = max(0, int(round(t)))
     return f"{t // 60}:{t % 60:02d}"
 
@@ -163,6 +164,7 @@ def speak_to_wav(text: str, wav: Path, speed: float, volume: float) -> bool:
 
 
 def has_audio(video: Path) -> bool:
+    """Does the original video have sound (kept quietly under the spoken warnings)?"""
     if not shutil.which("ffprobe"):
         return False
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0",
@@ -258,6 +260,7 @@ class ProcessedVideos:
 
     def __init__(self, out_dir: Path, settings_getter: Callable[[], object],
                  on_done: Callable[[str, bool], None] | None = None) -> None:
+        """Where files go, the settings to use, and whom to tell when one is ready."""
         self.out_dir = out_dir
         self._settings = settings_getter
         self.on_done = on_done  # (key, ok) from the worker thread
@@ -271,9 +274,11 @@ class ProcessedVideos:
 
     @staticmethod
     def available() -> bool:
+        """Is ffmpeg there to make the files (or does the server send pictures instead)?"""
         return shutil.which("ffmpeg") is not None
 
     def path_for(self, key: str) -> Path:
+        """The file of a processed video, named by its job key."""
         return self.out_dir / f"{key}.mp4"
 
     def state(self, key: str) -> str | None:
@@ -301,6 +306,7 @@ class ProcessedVideos:
         return "queued"
 
     def _run(self) -> None:
+        """Make the waiting files one by one; stop when idle for a minute."""
         _lower_priority()
         while True:
             with self.lock:

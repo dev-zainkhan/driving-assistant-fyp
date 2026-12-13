@@ -209,6 +209,7 @@ const ITEMS = [
 ];
 const STEP_MS = 350;
 
+/** The six system check tiles (cameras, server, audio). */
 function Tiles({ results, detail = {} }) {
   return (
     <View style={st.tiles}>
@@ -332,7 +333,8 @@ export function CameraNotFoundScreen({ da, go, missing }) {
         <Card>
           <Note>
             On each phone: same Wi-Fi as the laptop, open http://&lt;laptop-ip&gt;:8000/camera/live.html in
-            the browser, choose the position and a video, press Play. Or use Backup mode in Settings.
+            the browser, choose the position and a video, press Play. Or choose videos for the cameras on{" "}
+            {"<laptop>"}:8000/camera.
           </Note>
         </Card>
       ) : null}

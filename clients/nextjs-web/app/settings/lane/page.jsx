@@ -3,6 +3,7 @@
 import { LaneSetupPage } from "../../../src/screens/LaneSetupPage";
 import { useDA, useGo } from "../../../src/DAProvider";
 
+/** Route /settings/lane: Lane setup. */
 export default function Page() {
   const { da } = useDA();
   const go = useGo();

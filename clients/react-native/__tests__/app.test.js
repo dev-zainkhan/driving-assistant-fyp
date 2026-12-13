@@ -6,7 +6,6 @@ import { Text } from "react-native";
 import App, { BACK, ErrorBoundary } from "../App";
 import { LiveView } from "../src/components/LiveView";
 import { jpegDataUri, slotBoxes, slotRoad } from "../src/frames";
-import { autoPick } from "../src/screens/SettingsScreens";
 import { StartScreen, VisionTypeScreen, cleanServerAddress } from "../src/screens/SetupScreens";
 import { groupRows } from "../src/screens/TuningScreens";
 
@@ -64,13 +63,7 @@ describe("frames", () => {
 });
 
 describe("screens' helpers", () => {
-  it("picks backup videos by name and groups advanced rows", () => {
-    expect(
-      autoPick([
-        { name: "front.webm", path: "a/front.webm" },
-        { name: "x.mp4", path: "x" },
-      ]),
-    ).toEqual({ front: "a/front.webm" });
+  it("groups advanced rows", () => {
     expect(
       groupRows([
         { group: "A", name: "a" },

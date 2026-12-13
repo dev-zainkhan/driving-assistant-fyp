@@ -49,6 +49,7 @@ export function defaultServer() {
   return `${window.location.hostname || "localhost"}:8000`;
 }
 
+/** Remember the server address in this browser for next time. */
 export function rememberServer(server) {
   try {
     localStorage.setItem(STORAGE_KEY, server);
@@ -66,11 +67,13 @@ export function firstPageAfterStart() {
   }
 }
 
+/** Holds one connection to the server for every page. */
 function Connected({ server, setServer, demo, setDemo, children }) {
   const da = useDrivingAssistant(server);
   return <DAContext.Provider value={{ server, setServer, da, demo, setDemo }}>{children}</DAContext.Provider>;
 }
 
+/** Gives every page the server connection (useDA) and page links (useGo). */
 export function DAProvider({ children }) {
   // Next.js first renders pages on the server, where there is no window or WebSocket.
   // So the app only starts once it runs in the browser.

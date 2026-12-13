@@ -1,5 +1,6 @@
 import { Icon } from "../components/Icon";
 
+/** Page title with a back button (every settings page). */
 export function PageHeader({ title, onBack, right }) {
   return (
     <header className="lp-header">

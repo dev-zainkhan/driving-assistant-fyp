@@ -73,6 +73,7 @@ def yolo_lines(boxes_xywhn, classes, keep: set[int] | None) -> list[str]:
 
 
 def main() -> None:
+    """Draw our model's boxes on new pictures as a first guess for labelling."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--frames", default=str(ROOT / "datasets" / "pk_frames"))
     ap.add_argument("--model", default=str(ROOT / "server" / "weights" / "road_objects.pt"))

@@ -33,6 +33,7 @@ class PAM_Module(Module):
     """ Position attention module"""
     #Ref from SAGAN
     def __init__(self, in_dim):
+        """TwinLiteNet position attention layer (original model)."""
         super(PAM_Module, self).__init__()
         self.chanel_in = in_dim
 
@@ -65,6 +66,7 @@ class PAM_Module(Module):
 class CAM_Module(Module):
     """ Channel attention module"""
     def __init__(self, in_dim):
+        """TwinLiteNet channel attention layer (original model)."""
         super(CAM_Module, self).__init__()
         self.chanel_in = in_dim
 
@@ -121,6 +123,7 @@ class UPx2(nn.Module):
         output = self.act(output)
         return output
     def fuseforward(self, input):
+        """Original model's fused path (kept so the code matches the weights)."""
         output = self.deconv(input)
         output = self.act(output)
         return output
@@ -156,6 +159,7 @@ class CBR(nn.Module):
         output = self.act(output)
         return output
     def fuseforward(self, input):
+        """Original model's fused path (kept so the code matches the weights)."""
         output = self.conv(input)
         output = self.act(output)
         return output
@@ -240,7 +244,9 @@ class CDilated(nn.Module):
         return output
 
 class DownSamplerB(nn.Module):
+    """TwinLiteNet layer (from the original model, so the weights fit)."""
     def __init__(self, nIn, nOut):
+        """TwinLiteNet layer parts (original model)."""
         super().__init__()
         n = int(nOut/5)
         n1 = nOut - 4*n
@@ -254,6 +260,7 @@ class DownSamplerB(nn.Module):
         self.act = nn.PReLU(nOut)
 
     def forward(self, input):
+        """TwinLiteNet layer step (original model)."""
         output1 = self.c1(input)
         d1 = self.d1(output1)
         d2 = self.d2(output1)
@@ -461,6 +468,7 @@ class TwinLiteNet(nn.Module):
 
     def __init__(self, p=2, q=3, ):
 
+        """The road model: an encoder and two decoders (drivable road, lane lines)."""
         super().__init__()
         self.encoder = ESPNet_Encoder(p, q)
 
@@ -477,6 +485,7 @@ class TwinLiteNet(nn.Module):
 
     def forward(self, input):
 
+        """Road and lane line masks for a picture."""
         x=self.encoder(input)
         x1=self.up_1_1(x)
         x1=self.up_2_1(x1)

@@ -15,6 +15,7 @@ class StartScreen extends StatefulWidget {
   State<StartScreen> createState() => _StartScreenState();
 }
 
+/// The server box and the Start button.
 class _StartScreenState extends State<StartScreen> {
   final _server = TextEditingController();
 
@@ -24,6 +25,7 @@ class _StartScreenState extends State<StartScreen> {
     savedServer().then((s) => setState(() => _server.text = s));
   }
 
+  /// Check the server and connect; <address>/camera opens the video page in the browser.
   Future<void> _start() async {
     final server = _server.text.trim();
     if (server.isEmpty) return;

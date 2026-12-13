@@ -26,32 +26,11 @@ VEHICLE_CLASSES = frozenset({"car", "bus", "truck", "motorcycle", "bicycle", "ri
 # Which row of "Detection & alerts" (object_settings) a class belongs to.
 CLASS_GROUP = {"person": "people", "traffic light": "traffic_lights", "stop sign": "traffic_signs",
                "road sign": "traffic_signs", "pothole": "potholes", "speed breaker": "speed_breakers"}
-LIGHT_STATES = ("red", "yellow", "green")
 
 
 def group_of(cls: str) -> str:
+    """The Detection and alerts row of a class (car -> vehicles)."""
     return "vehicles" if cls in VEHICLE_CLASSES else CLASS_GROUP.get(cls, "people")
-
-WARNING_CODES = {
-    "PERSON_AHEAD": "Person ahead",
-    "VEHICLE_AHEAD": "Car ahead",
-    "PERSON_LEFT": "Person on left",
-    "VEHICLE_LEFT": "Car on left",
-    "PERSON_RIGHT": "Person on right",
-    "VEHICLE_RIGHT": "Car on right",
-    "PERSON_BEHIND": "Person behind",
-    "VEHICLE_BEHIND": "Car behind",
-    "RED_LIGHT": "Red light, stop",
-    "YELLOW_LIGHT": "Yellow light",
-    "STOP_SIGN": "Stop sign ahead",
-    "ROAD_SIGN": "Road sign (text = what the sign says, e.g. Speed limit 40)",
-    "POTHOLE": "Pothole ahead",
-    "SPEED_BREAKER": "Speed breaker ahead",
-    # added 2026-12-10 (still v1): lane change check, front camera. Orange "Car on left, stay in lane"
-    # when that side is not clear; blue "Moving into left lane, left is clear" (setting lane_say_clear).
-    "LANE_LEFT": "Moving into the left lane",
-    "LANE_RIGHT": "Moving into the right lane",
-}
 
 # Camera -> server frame header: version u8, msg_type u8, seq u32, capture_ts f64, reserved u16
 CAMERA_HEADER = struct.Struct("<BBIdH")
@@ -66,21 +45,25 @@ assert VIEWER_HEADER_SIZE == 24
 
 
 class ProtocolError(ValueError):
+    """A binary frame that does not follow the protocol."""
     pass
 
 
 @dataclass(frozen=True, slots=True)
 class CameraFrame:
+    """A phone picture after its 16-byte header was read."""
     seq: int
     capture_ts_ms: float
     jpeg: bytes
 
 
 def pack_camera_frame(seq: int, capture_ts_ms: float, jpeg: bytes) -> bytes:
+    """Build a phone picture message (header + JPEG); used by tests and the protocol fixtures."""
     return CAMERA_HEADER.pack(PROTOCOL_VERSION, MSG_FRAME, seq & 0xFFFFFFFF, capture_ts_ms, 0) + jpeg
 
 
 def unpack_camera_frame(data: bytes) -> CameraFrame:
+    """Read a phone picture message (header + JPEG)."""
     if len(data) < CAMERA_HEADER_SIZE:
         raise ProtocolError("frame shorter than header")
     version, msg_type, seq, ts, _ = CAMERA_HEADER.unpack_from(data, 0)
@@ -92,6 +75,7 @@ def unpack_camera_frame(data: bytes) -> CameraFrame:
 
 
 def pack_viewer_frame(position: str, seq: int, capture_ts_ms: float, server_ts_ms: float, jpeg: bytes) -> bytes:
+    """Build the picture message sent to the apps (camera, numbers, times + the same JPEG)."""
     return (
         VIEWER_HEADER.pack(
             PROTOCOL_VERSION, MSG_FRAME, POSITION_INDEX[position], 0, seq & 0xFFFFFFFF, capture_ts_ms, server_ts_ms
@@ -101,6 +85,7 @@ def pack_viewer_frame(position: str, seq: int, capture_ts_ms: float, server_ts_m
 
 
 def unpack_viewer_frame(data: bytes) -> tuple[str, int, float, float, bytes]:
+    """Read a picture message sent to the apps (tests)."""
     if len(data) < VIEWER_HEADER_SIZE:
         raise ProtocolError("frame shorter than header")
     version, msg_type, cam, _, seq, cts, sts = VIEWER_HEADER.unpack_from(data, 0)
@@ -112,31 +97,25 @@ def unpack_viewer_frame(data: bytes) -> tuple[str, int, float, float, bytes]:
 # ---- JSON message builders -------------------------------------------------
 
 def msg_ack(position: str, session_id: str, server_time_ms: float) -> dict:
+    """The answer to a phone's hello."""
     return {"type": "ack", "position": position, "session_id": session_id, "server_time_ms": server_time_ms}
 
 
 def msg_config(fps: int, jpeg_quality: float, width: int, height: int) -> dict:
+    """The picture size, speed and quality a phone should send."""
     return {"type": "config", "fps": fps, "jpeg_quality": jpeg_quality, "width": width, "height": height}
 
 
 def msg_replaced() -> dict:
+    """Tells an old phone that another one took its position."""
     return {"type": "replaced", "reason": "another node took this position"}
 
 
 def msg_error(code: str, message: str) -> dict:
+    """An error message for a phone (e.g. a wrong position)."""
     return {"type": "error", "code": code, "message": message}
 
 
 def msg_camera_status(position: str, status: str) -> dict:
+    """Tells the apps a camera came online or went offline."""
     return {"type": "camera_status", "position": position, "status": status}
-
-
-def meta() -> dict:
-    return {
-        "positions": list(POSITIONS),
-        "classes": list(CLASSES),
-        "warning_codes": dict(WARNING_CODES),
-        "levels": ["none", "caution", "danger", "info"],
-        "protocol": PROTOCOL_VERSION,
-        "server_version": SERVER_VERSION,
-    }

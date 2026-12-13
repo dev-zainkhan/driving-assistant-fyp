@@ -3,6 +3,7 @@
 // when a setting could not be saved.
 import { RequireConnection } from "../../src/RequireConnection";
 
+/** Frame of the settings pages (needs a connection). */
 export default function SettingsLayout({ children }) {
   return <RequireConnection showErrors>{children}</RequireConnection>;
 }

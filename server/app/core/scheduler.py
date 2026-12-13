@@ -42,6 +42,7 @@ def flat_horizon(settings, camera: str) -> float:
 
 
 def _iou(a, b) -> float:
+    """How much two boxes overlap (0..1)."""
     iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
     ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
     inter = iw * ih
@@ -109,7 +110,7 @@ def set_cpu_threads(settings, load_torch: bool = False) -> None:
     if settings.cv_threads > 0:
         cv2.setNumThreads(settings.cv_threads)
     if load_torch and settings.torch_threads > 0:
-        import torch  # noqa: F401  (the real detector needs it anyway)
+        __import__("torch")  # the real detector needs it anyway
     torch = sys.modules.get("torch")
     if settings.torch_threads > 0 and torch is not None:
         try:
@@ -119,7 +120,9 @@ def set_cpu_threads(settings, load_torch: bool = False) -> None:
 
 
 class InferenceThread(threading.Thread):
+    """The one thread that owns the models and decodes pictures, so the event loop never blocks."""
     def __init__(self, runtime: "Runtime") -> None:
+        """Set up the schedule of each camera."""
         super().__init__(name="inference", daemon=True)
         self.rt = runtime
         self._halt = threading.Event()
@@ -132,13 +135,14 @@ class InferenceThread(threading.Thread):
         # Sudden brake / hard jolt from the front video, measured in a thread of its own.
         self.motion = MotionWorker(lambda: self.rt.settings, lambda c, d: self.rt.report_incident(c, d),
                                    lambda: flat_horizon(self.rt.settings, "front"))
-        self.motion_prep_ms = 0.0  # inference-thread time of the last hand-over
 
     def stop(self) -> None:
+        """Stop the thread and its helpers."""
         self._halt.set()
         self.motion.stop()
 
     def run(self) -> None:
+        """Load the models, then check pictures until stopped."""
         try:
             det = self.rt.detector_factory(self.rt.settings)
             det.warmup()
@@ -242,7 +246,6 @@ class InferenceThread(threading.Thread):
         s = self.rt.settings
         if not s.incident_auto:
             return
-        t0 = time.perf_counter()
         t = frame.capture_ts_ms / 1000  # the phone's clock: steady gaps between its pictures
         for d in dets:  # a pothole or speed breaker about to go under the car
             near = d.distance_m is not None and d.distance_m <= s.jolt_flat_near_m
@@ -251,7 +254,6 @@ class InferenceThread(threading.Thread):
         road = self.rt.pipelines["front"].road
         grid = road.grid if road is not None and road.fresh(time.time(), s.road_max_age_s) else None
         self.motion.offer(img, t, grid)
-        self.motion_prep_ms = (time.perf_counter() - t0) * 1000
 
     def _maybe_road(self, pos: str, img, frame, now: float) -> None:
         """Run the road model on this picture if this camera is due (front/back only).
@@ -268,6 +270,7 @@ class InferenceThread(threading.Thread):
             self.rt.update_lane(mask)  # lane change check (the lane lines come with the road model)
 
     def _step(self) -> None:
+        """One round: check the cameras that are due, or else a piece of a video job."""
         now = time.monotonic()
         if now - self._last_tick >= TICK_EVERY_S:
             self.rt.tick_warnings()

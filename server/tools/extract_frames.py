@@ -36,6 +36,7 @@ SPLITS = ("train", "val", "test")
 
 # ---------------- small helpers (tested in tests/test_dataset_tools.py) ----------------
 def safe_name(s: str) -> str:
+    """A file name without spaces or odd characters."""
     return re.sub(r"[^A-Za-z0-9_-]+", "_", s).strip("_") or "group"
 
 
@@ -48,6 +49,7 @@ def dhash(img: np.ndarray) -> int:
 
 
 def bits_apart(a: int, b: int) -> int:
+    """How different two picture fingerprints are."""
     return bin(a ^ b).count("1")
 
 
@@ -119,6 +121,7 @@ def video_frames(path: Path, every: float):
 
 
 def photo_frames(paths: list[Path]):
+    """Use photos as frames (when given pictures instead of videos)."""
     for k, p in enumerate(paths):
         img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
         if img is None:
@@ -142,6 +145,7 @@ def estimate_frames(files: list[Path], every: float) -> int:
 
 
 def shrink(img: np.ndarray, max_side: int) -> np.ndarray:
+    """Make a picture smaller (long side max_side)."""
     h, w = img.shape[:2]
     s = max_side / max(h, w)
     return img if s >= 1 else cv2.resize(img, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
@@ -149,6 +153,7 @@ def shrink(img: np.ndarray, max_side: int) -> np.ndarray:
 
 # ---------------- main ----------------
 def main() -> None:
+    """Take one picture every few seconds from road videos, split by video into train/val/test."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", required=True, help="folder with the videos and photos")
     ap.add_argument("--out", default=str(ROOT / "datasets" / "pk_frames"))

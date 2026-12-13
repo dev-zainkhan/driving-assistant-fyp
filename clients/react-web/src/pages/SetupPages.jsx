@@ -13,6 +13,7 @@ const ITEMS = [
 ];
 const STEP_MS = 350;
 
+/** Say the speaker test sentence (system check). */
 function speak(text, settings) {
   if (!("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
@@ -185,7 +186,7 @@ export function CameraNotFoundPage({ da, go, missing }) {
           <div className="setup-help">
             On the phone: same Wi-Fi as the laptop, open{" "}
             <code>http://&lt;laptop-ip&gt;:8000/camera/live.html</code>, choose the position and a video,
-            press Play. Or use Backup mode in Settings.
+            press Play. Or choose videos for the cameras on {"<laptop>"}:8000/camera.
           </div>
         )}
         <div className="lp-spacer" />

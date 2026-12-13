@@ -20,6 +20,7 @@ HELLO_TIMEOUT_S = 5.0
 
 @router.websocket("/ws/camera/{position}")
 async def camera_ws(ws: WebSocket, position: str) -> None:
+    """WebSocket /ws/camera/{position}: a phone sends its camera pictures (JPEG) and sensor data; the newest picture of each camera is kept for detection and forwarded to the apps."""
     rt = ws.app.state.runtime
     await ws.accept()
     if position not in POSITIONS:
@@ -43,6 +44,7 @@ async def camera_ws(ws: WebSocket, position: str) -> None:
     session = rt.new_session_id()
 
     async def close_replaced(msg: dict) -> None:
+        """Tell an older phone on the same position that it was replaced, then close it."""
         await ws.send_json(msg)
         await ws.close(code=4000)
 
@@ -82,9 +84,7 @@ async def camera_ws(ws: WebSocket, position: str) -> None:
                     continue
                 if not isinstance(m, dict):
                     continue  # not a message object: ignore it, keep the camera connected
-                if m.get("type") == "stats":
-                    conn.client_stats = m
-                elif m.get("type") == "hello":
+                if m.get("type") == "hello":
                     conn.video_name = str(m.get("video_name", conn.video_name))
                 elif m.get("type") == "motion":  # phase B: the phone's sensors (optional)
                     rt.on_motion(position, conn, m)

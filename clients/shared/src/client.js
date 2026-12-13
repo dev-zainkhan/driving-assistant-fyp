@@ -3,6 +3,7 @@
 import { parseServerMessage, parseViewerFrame } from "./protocol";
 import { POSITIONS } from "./types";
 
+/** The server address as http://host:port, whatever the user typed ("192.168.1.2:8000", with or without http). */
 export function normaliseBaseUrl(base) {
   let b = base.trim().replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(b)) b = "http://" + b;
@@ -23,6 +24,7 @@ export function processingPageUrl(address) {
   return host ? normaliseBaseUrl(host) + "/camera/" : null;
 }
 
+/** The WebSocket address (ws:// or wss://) of a server path. */
 export function wsUrl(base, path) {
   return normaliseBaseUrl(base).replace(/^http/i, "ws") + path;
 }
@@ -45,12 +47,14 @@ export class DrivingAssistantClient {
   /** camera -> { state, video_url, progress, name } of the processed video it plays (2026-12-13). */
   playlist = {};
 
+  /** Options: baseUrl (the server), video mode, reconnect delays. */
   constructor(options) {
     this.opts = { video: "auto", backoffMs: [1000, 2000, 4000, 5000], ...options };
     this.baseUrl = normaliseBaseUrl(options.baseUrl);
   }
 
   // ---------------- events ----------------
+  /** Listen to an event (frame, overlay, warning_state, settings, playlist...); returns a function that stops listening. */
   on(event, fn) {
     let set = this.listeners[event];
     if (!set) {
@@ -61,6 +65,7 @@ export class DrivingAssistantClient {
     return () => set.delete(fn);
   }
 
+  /** Call every listener of an event. */
   emit(event, value) {
     const set = this.listeners[event];
     set?.forEach((fn) => {
@@ -72,6 +77,7 @@ export class DrivingAssistantClient {
     });
   }
 
+  /** Change the connection state and tell the app (open, reconnecting, closed). */
   setConnection(s) {
     if (this.connection === s) return;
     this.connection = s;
@@ -79,11 +85,13 @@ export class DrivingAssistantClient {
   }
 
   // ---------------- WebSocket ----------------
+  /** Connect to the server's /ws/viewer (and keep reconnecting). */
   connect() {
     this.stopped = false;
     this.open();
   }
 
+  /** Close the WebSocket for good (no reconnect). */
   close() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
@@ -97,15 +105,18 @@ export class DrivingAssistantClient {
     this.setConnection("closed");
   }
 
+  /** Which camera pictures the server sends: auto, all or none. */
   setVideoMode(video) {
     this.opts.video = video;
     this.send({ type: "subscribe", video });
   }
 
+  /** Send a JSON message to the server if connected. */
   send(msg) {
     if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(msg));
   }
 
+  /** Open /ws/viewer; reconnect with growing delays if it drops. */
   open() {
     const WS = this.opts.WebSocketImpl ?? WebSocket;
     this.setConnection(this.attempt === 0 ? "connecting" : "reconnecting");
@@ -192,6 +203,7 @@ export class DrivingAssistantClient {
   }
 
   // ---------------- REST ----------------
+  /** Call a REST route and return its JSON; a server error becomes an Error with the server's message. */
   async request(method, path, body) {
     const f = this.opts.fetchImpl ?? fetch;
     const r = await f(this.baseUrl + path, {
@@ -215,88 +227,68 @@ export class DrivingAssistantClient {
     return path ? `${this.baseUrl}${path}` : null;
   }
 
+  /** GET /api/health: is the server up and its detector ready (start screen, system check). */
   getHealth() {
     return this.request("GET", "/api/health");
   }
-
-  getStatus() {
-    return this.request("GET", "/api/status");
-  }
-
+  /** GET /api/settings: every setting as one object (the app loads it when it opens). */
   getSettings() {
     return this.request("GET", "/api/settings");
   }
 
-  /** Change some settings; the server saves them and tells every app. */
+  /** PATCH /api/settings: change some settings; the server checks and saves them and tells every app. */
   async patchSettings(patch) {
     const s = await this.request("PATCH", "/api/settings", patch);
     this.settings = s;
     return s;
   }
 
-  /** "Reset to recommended" on the Detection and alerts screen. */
+  /** POST /api/settings/alerts/reset: "Reset to recommended" on the Detection and alerts screen. */
   async resetAlerts() {
     const s = await this.request("POST", "/api/settings/alerts/reset");
     this.settings = s;
     return s;
   }
 
-  /** Put every fine-tuning number back to its default. */
+  /** POST /api/settings/advanced/reset: every fine-tuning number back to its default. */
   async resetAdvanced() {
     const s = await this.request("POST", "/api/settings/advanced/reset");
     this.settings = s;
     return s;
   }
 
+  /** GET /api/settings/advanced: the fine-tuning numbers with range, unit and description (Advanced screen). */
   getAdvancedSettings() {
     return this.request("GET", "/api/settings/advanced");
   }
 
+  /** GET /api/incidents: saved incidents, newest first (Saved incidents screen). */
   listIncidents(limit = 100) {
     return this.request("GET", `/api/incidents?limit=${limit}`);
   }
 
+  /** GET /api/incidents/{id}: one incident with its videos and warnings (playback screen). */
   getIncident(id) {
     return this.request("GET", `/api/incidents/${id}`);
   }
 
+  /** DELETE /api/incidents/{id}: remove an incident with its videos. */
   async deleteIncident(id) {
     await this.request("DELETE", `/api/incidents/${id}`);
   }
 
-  /** URL of one camera's incident video, for a <video> element. */
+  /** URL of one camera's incident video (GET /api/incidents/{id}/video/{camera}), for a <video> element. */
   incidentVideoUrl(id, camera) {
     return `${this.baseUrl}/api/incidents/${id}/video/${camera}`;
   }
 
-  /** URL of the incident's front picture (slide 46 list). */
+  /** URL of the incident's front picture (GET /api/incidents/{id}/picture) for the list. */
   incidentPictureUrl(id) {
     return `${this.baseUrl}/api/incidents/${id}/picture`;
   }
 
-  /** Save the last 90 s of every camera as an incident (driver held the screen). */
+  /** POST /api/incidents: save the last 90 s of every camera as an incident (driver held the screen). */
   saveIncident(cause = "saved_by_driver") {
     return this.request("POST", "/api/incidents", { cause });
-  }
-
-  /** DEMO ONLY: save a sample incident from the test videos (until the real recorder exists). */
-  createSampleIncident(cause = "sudden_brake") {
-    return this.request("POST", "/api/incidents/sample", { cause });
-  }
-
-  listVideos() {
-    return this.request("GET", "/api/sources/videos");
-  }
-
-  getFileSources() {
-    return this.request("GET", "/api/sources/files");
-  }
-
-  startFileSources(files) {
-    return this.request("POST", "/api/sources/files", files);
-  }
-
-  stopFileSources() {
-    return this.request("DELETE", "/api/sources/files");
   }
 }

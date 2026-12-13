@@ -15,6 +15,7 @@ const LANE_CAMERAS = ["front", "back"]; // the side cameras have no lane, only a
 const DEFAULT_HORIZON_Y = 0.45; // server default until it is measured on the mounted phone
 const DEFAULT_CAMERA_H = 1.3;
 
+/** A labelled slider for one lane corner or the horizon. */
 function Slider({ label, hint, value, min, max, onChange, step = 0.005, unit = "%" }) {
   return (
     <label className="lp-slider">

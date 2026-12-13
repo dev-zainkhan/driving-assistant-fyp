@@ -87,6 +87,7 @@ export class ErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  /** Show the crash screen instead of a blank app. */
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
@@ -108,6 +109,7 @@ export class ErrorBoundary extends Component {
   }
 }
 
+/** The app once connected to a server: live view, settings and setup screens. */
 function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
   const da = useDrivingAssistant(server);
   // nav.n changes on every go(), so going to the same screen again (Try again) restarts it.

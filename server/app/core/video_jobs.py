@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -56,6 +56,7 @@ PLURAL = {"person": "people", "bus": "buses", "traffic light": "traffic lights",
 
 
 def plural(cls: str, n: int) -> str:
+    """The plural of a class name for the English report."""
     return cls if n == 1 else PLURAL.get(cls, cls + "s")
 
 
@@ -67,6 +68,7 @@ def clock(t: float) -> str:
 
 @dataclass
 class VideoJob:
+    """One video to process: file, camera, status, progress and summary."""
     id: str
     path: str  # relative to the repo, e.g. videos/demo/road_1.mp4
     name: str
@@ -75,13 +77,13 @@ class VideoJob:
     status: str = "queued"  # queued | running | done | failed
     progress: float = 0.0  # 0..1
     error: str | None = None
-    created: float = field(default_factory=time.time)
     started: float | None = None
     finished: float | None = None
     duration_s: float | None = None
     summary: dict | None = None
 
     def to_json(self) -> dict:
+        """The job for the API."""
         took = self.finished - self.started if self.finished and self.started else None
         return {
             "id": self.id,
@@ -101,6 +103,7 @@ class _Run:
     """What the inference thread keeps while it works on one job."""
 
     def __init__(self, job: VideoJob, file: Path, settings) -> None:
+        """Open the video and prepare its tracker and warning rules."""
         self.cap = cv2.VideoCapture(str(file))
         if not self.cap.isOpened():
             raise ValueError("this video file cannot be opened")
@@ -130,11 +133,14 @@ class _Run:
         self.board_said = None  # (text, t, phrase) of the last announced board
 
     def close(self) -> None:
+        """Close the video file."""
         self.cap.release()
 
 
 class VideoJobs:
+    """The queue of whole videos to check; the inference thread works on it when no live picture waits."""
     def __init__(self, settings_getter: Callable[[], object], repo_dir: Path, results_dir: Path) -> None:
+        """Where videos and results are, and the settings to use."""
         self._settings = settings_getter
         self.repo_dir = repo_dir
         self.results_dir = results_dir
@@ -156,6 +162,7 @@ class VideoJobs:
         return path
 
     def key_for(self, file: Path, camera: str = DEFAULT_CAMERA) -> str:
+        """A key for file + camera + settings: the same key means the saved result can be reused."""
         s = self._settings()
         st = file.stat()
         # Any setting can change the result (road check, confidence, alert distances...).
@@ -163,6 +170,7 @@ class VideoJobs:
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
     def result_file(self, key: str) -> Path:
+        """Where a result is saved."""
         return self.results_dir / f"{key}.json"
 
     def add(self, rel: str, camera: str | None = None) -> VideoJob:
@@ -195,22 +203,21 @@ class VideoJobs:
         return job
 
     def list(self) -> list[dict]:
+        """Every job, newest first, for the API."""
         with self.lock:
             return [j.to_json() for j in reversed(self.jobs.values())]
 
     def get(self, job_id: str) -> VideoJob | None:
+        """One job by id."""
         with self.lock:
             return self.jobs.get(job_id)
 
     def result(self, job_id: str) -> dict | None:
+        """A finished job's boxes, warnings and report."""
         job = self.get(job_id)
         if job is None or job.status != "done":
             return None
         return json.loads(self.result_file(job.key).read_text(encoding="utf-8"))
-
-    def has_work(self) -> bool:
-        with self.lock:
-            return any(j.status in ("queued", "running") for j in self.jobs.values())
 
     # ---------------- inference thread side ----------------
     def _ocr_loading(self, rt) -> bool:
@@ -241,6 +248,7 @@ class VideoJobs:
         return True
 
     def _start_next(self) -> bool:
+        """Open the oldest waiting video."""
         with self.lock:
             job = next((j for j in self.jobs.values() if j.status == "queued"), None)
             if job is None:
@@ -375,6 +383,7 @@ class VideoJobs:
         return None
 
     def _finish(self, job: VideoJob | None) -> None:
+        """Save the result and report, then tell the runtime it is ready."""
         run, self._run = self._run, None
         run.close()
         if job is None:
@@ -411,6 +420,7 @@ class VideoJobs:
                 log.exception("after processing %s", job.name)
 
     def _fail(self, job: VideoJob | None, message: str) -> None:
+        """Mark the job failed (a broken file never stops live detection)."""
         if self._run is not None:
             self._run.close()
         self._run = None

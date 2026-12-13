@@ -90,6 +90,7 @@ export function mapBox(box, crop, srcW, srcH, dstW, dstH) {
   ];
 }
 
+/** Draw a picture so it covers the slot (cut at the sides or top/bottom, never stretched). */
 export function drawImageCover(ctx, img, dstW, dstH, focusY = 0.5) {
   const crop = coverCrop(img.width, img.height, dstW, dstH, focusY);
   ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, dstW, dstH);
@@ -129,6 +130,7 @@ export function drawZone(
   ctx.restore();
 }
 
+/** The text on an object's box: road sign name, board text, light colour or class, and distance. */
 export function labelFor(o) {
   if (o.cls === "sign board" && o.text) return o.text;
   if (o.cls === "road sign" && o.label) return o.label;

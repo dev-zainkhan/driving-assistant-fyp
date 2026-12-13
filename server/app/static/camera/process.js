@@ -10,6 +10,7 @@ const LIGHTS = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
 const INFO_CLASSES = new Set(["stop sign", "road sign", "sign board"]);
 const NEAR_COLOR = "#ef4444"; // things closer than their show distance (Advanced > Boxes)
 const CAMERAS = ["front", "back", "left", "right"];
+/** The camera written in a file name (front, back, left, right). */
 const cameraIn = (name) => (name.toLowerCase().match(/(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)/) || [])[1];
 let jobs = [];
 let videos = []; // GET /api/sources/videos
@@ -19,6 +20,7 @@ let playlistTimer = null;
 let result = null; // the result being shown
 let resultJobId = null;
 
+/** Call a server route and return its JSON (or throw its error message). */
 async function api(path, options = {}) {
   const r = await fetch(path, options);
   const body = await r.json().catch(() => ({}));
@@ -26,6 +28,7 @@ async function api(path, options = {}) {
   return body;
 }
 
+/** Make a page element with attributes and children. */
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -37,6 +40,7 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+/** Seconds as m:ss. */
 function clock(t) {
   t = Math.max(0, Math.round(t));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
@@ -62,6 +66,7 @@ function jobFor(path, camera) {
 
 const picked = {}; // path -> camera chosen in the Videos list (kept across refreshes)
 
+/** The Videos list: each video with its camera, status and Process button. */
 function renderVideos() {
   const box = $("serverVideos");
   box.replaceChildren();
@@ -129,6 +134,7 @@ const STATE_WORDS = {
   off: "off",
 };
 
+/** The Cameras in the app list: the chosen video of each camera and its state. */
 function renderPlaylist() {
   const box = $("playlist");
   if (!playlist || box.querySelector("select:focus")) return; // never redraw under the user's finger
@@ -155,6 +161,7 @@ function renderPlaylist() {
   }
 }
 
+/** PUT /api/playlist: save the choice; each video is processed, then plays. */
 async function savePlaylist(body) {
   $("playlistNote").textContent = "Saving…";
   try {
@@ -184,6 +191,7 @@ $("useBackup").addEventListener("click", () => {
   savePlaylist(Object.fromEntries(CAMERAS.map((c) => [c, b[c] || null])));
 });
 
+/** GET /api/videos/jobs: refresh the processed videos and their progress. */
 async function loadJobs() {
   try {
     const body = await api("/api/videos/jobs");
@@ -206,6 +214,7 @@ async function loadJobs() {
   }
 }
 
+/** The Processed videos list with Show buttons. */
 function renderJobs() {
   const box = $("jobs");
   box.replaceChildren();
@@ -239,6 +248,7 @@ function renderJobs() {
   }
 }
 
+/** POST /api/videos/jobs: process a video as a camera. */
 async function startJob(path, show = true, camera = undefined) {
   try {
     const job = await api("/api/videos/jobs", {
@@ -277,6 +287,7 @@ for (const input of document.querySelectorAll("input[data-camera]")) {
   });
 }
 
+/** Upload the chosen files one by one for a camera. */
 async function uploadAll(files, camera) {
   $("upload").hidden = false;
   let done = 0;
@@ -298,6 +309,7 @@ async function uploadAll(files, camera) {
   loadServerVideos();
 }
 
+/** PUT /api/videos/upload: send one video file with a progress bar. */
 function uploadOne(file, camera) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -341,6 +353,7 @@ function unlockSound() {
   }
 }
 
+/** Short beep before a spoken warning. */
 function beep(volume) {
   try {
     audioCtx ??= new AudioContext();
@@ -356,6 +369,7 @@ function beep(volume) {
   }
 }
 
+/** Say a warning with the calm rules (no repeats too soon). */
 function announce(text, t) {
   const s = settings || {};
   const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
@@ -395,6 +409,7 @@ $("video").addEventListener("seeking", () => {
   lastSaid = -Infinity;
 });
 
+/** Forget what was said (a new video or a jump). */
 function resetSound() {
   lastT = 0;
   lastSaid = -Infinity;
@@ -494,6 +509,7 @@ function objectsAt(t) {
   return { objects, frame: a };
 }
 
+/** Draw the boxes and banner of the current video time on the canvas. */
 function draw() {
   requestAnimationFrame(draw);
   const v = $("video");

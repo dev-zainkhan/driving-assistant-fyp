@@ -12,6 +12,7 @@ const NOTICE_MS = 6000;
 const CAUSE_TEXT = { sudden_brake: "Sudden brake", hard_jolt: "Hard jolt", saved_by_driver: "Incident" };
 const LONG_PRESS_MS = 1000; // hold the screen this long = save an incident (slide 46 "Saved by driver")
 
+/** Say a sentence with the browser's voice at the set volume and speed. */
 function say(text, settings) {
   if (!("speechSynthesis" in window) || settings?.voice === false) return;
   const u = new SpeechSynthesisUtterance(text);

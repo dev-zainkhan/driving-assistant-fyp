@@ -74,6 +74,7 @@ class FlatModel:
     """road_objects.pt at 6 fps: calls note_flat when a pothole / speed breaker is near."""
 
     def __init__(self, settings: Settings, horizon: float) -> None:
+        """Our road objects model, to know where potholes and speed breakers are."""
         from ultralytics import YOLO
 
         from app.core.road_objects import ground_distance_m, map_class
@@ -84,6 +85,7 @@ class FlatModel:
         self.seen = 0
 
     def check(self, t: float, img, det: IncidentDetector) -> None:
+        """Look for potholes and speed breakers a few times per second."""
         if t < self.due:
             return
         self.due = t + 1 / 6
@@ -98,6 +100,7 @@ class FlatModel:
 
 
 def run(frames, s: Settings, horizon: float, flat: FlatModel | None = None) -> dict:
+    """Run the incident rules over one video and collect what they found."""
     s = s.model_copy(update={"brake_auto": True})  # measure brakes too, although they are off in the car
     est, det = MotionEstimator(), IncidentDetector(s)
     hits, ms_prep, ms_jolt, ms_flow, speeds, n, t_first, t_last = [], [], [], [], [], 0, None, None
@@ -123,6 +126,7 @@ def run(frames, s: Settings, horizon: float, flat: FlatModel | None = None) -> d
     length = 0.0 if t_first is None else t_last - t_first
 
     def stat(v):
+        """Median and 95th percentile of a list."""
         return {"median": round(float(np.median(v)), 2), "p95": round(float(np.percentile(v, 95)), 2)} if v else None
 
     return {"seconds": round(length, 1), "pictures": n, "incidents": hits, "suppressed_jolts": det.suppressed_jolts,
@@ -206,6 +210,7 @@ def synthetic(path: Path, seconds: float, a, s: Settings, horizon: float, report
 
 
 def main() -> None:
+    """Measure the sudden brake and hard jolt rules on videos."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("videos", nargs="*", type=Path)
     ap.add_argument("--kind", choices=["normal", "brake", "pothole"], default="normal")

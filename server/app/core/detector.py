@@ -18,6 +18,7 @@ COCO_NAMES = {v: k for k, v in COCO_IDS.items()}
 
 @dataclass(slots=True)
 class Detection:
+    """One object found in a picture: class, confidence, box (0..1) and, for some, distance, light colour or sign label."""
     cls: str
     conf: float
     box: tuple[float, float, float, float]  # normalised x1, y1, x2, y2
@@ -27,6 +28,7 @@ class Detection:
 
 
 def wanted_classes(settings: Settings) -> list[str]:
+    """The YOLO classes to look for, from the rows switched on in Detection and alerts."""
     out: list[str] = []
     if settings.alerts.get("people") is None or settings.alerts["people"].detect:
         out.append("person")
@@ -44,7 +46,9 @@ def wanted_classes(settings: Settings) -> list[str]:
 
 
 class Detector:
+    """YOLOv8n (COCO) plus our own road objects model on the GPU; used only by the inference thread."""
     def __init__(self, settings: Settings) -> None:
+        """Load the models on the GPU (or CPU) and warm them up."""
         import torch
         from ultralytics import YOLO
 
@@ -60,6 +64,7 @@ class Detector:
         log.info("loaded %s on %s (%s)", settings.model, device, self.gpu_name)
 
     def warmup(self, n: int = 3) -> None:
+        """Run the model a few times on a black picture so the first real picture is not slow."""
         img = np.zeros((360, 640, 3), dtype=np.uint8)
         for _ in range(n):
             self.predict([img])

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Driving Assistant: project guide</title>
+<style>
+  :root { --bg:#0b1220; --card:#111a2e; --line:#23304d; --text:#e5e7eb; --muted:#9aa6bd; --blue:#60a5fa; --orange:#fb923c; --green:#4ade80; --red:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:28px 20px 8px; max-width:1100px; margin:auto; }
+  h1 { margin:0 0 6px; font-size:28px; }
+  h2 { margin:38px 0 12px; font-size:22px; color:var(--blue); border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:22px 0 8px; font-size:17px; }
+  main { max-width:1100px; margin:auto; padding:0 20px 60px; }
+  nav { max-width:1100px; margin:auto; padding:8px 20px; display:flex; flex-wrap:wrap; gap:8px; position:sticky; top:0; background:var(--bg); border-bottom:1px solid var(--line); z-index:2; }
+  nav a { color:var(--text); text-decoration:none; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:13px; }
+  a { color:var(--blue); }
+  p.muted, .muted { color:var(--muted); }
+  code { font-family:Consolas,monospace; font-size:13px; background:#0f172a; border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:#fcd34d; }
+  pre { background:#0f172a; border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; font-size:13px; }
+  .table { overflow-x:auto; margin:10px 0; }
+  table { border-collapse:collapse; width:100%; min-width:640px; }
+  th, td { border:1px solid var(--line); padding:7px 9px; text-align:left; vertical-align:top; font-size:14px; }
+  th { background:#16213a; color:#cbd5e1; }
+  tr:nth-child(even) td { background:#0e1628; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; }
+  .m { display:inline-block; min-width:58px; text-align:center; font-weight:700; font-size:12px; border-radius:6px; padding:2px 6px; }
+  .GET { background:#14532d; color:#bbf7d0; } .POST { background:#1e3a8a; color:#bfdbfe; } .PUT { background:#713f12; color:#fde68a; }
+  .PATCH { background:#581c87; color:#e9d5ff; } .DELETE { background:#7f1d1d; color:#fecaca; } .WS { background:#134e4a; color:#99f6e4; }
+  .flow { display:grid; grid-template-columns:1fr 60px 1.3fr 60px 1fr; align-items:center; gap:6px; margin:16px 0; }
+  .box { background:var(--card); border:2px solid var(--line); border-radius:12px; padding:12px; text-align:center; }
+  .box b { display:block; font-size:16px; margin-bottom:4px; }
+  .box.srv { border-color:var(--blue); }
+  .arrow { text-align:center; color:var(--orange); font-size:22px; }
+  @media (max-width:760px) { .flow { grid-template-columns:1fr; } .arrow { transform:rotate(90deg); } }
+  .pill { display:inline-block; border-radius:999px; padding:1px 9px; font-size:12px; background:#1e293b; border:1px solid var(--line); margin:2px 2px 2px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Driving Assistant: project guide</h1>
+  <p class="muted">Everything about the system in one page: the flow, every API with its URL, the WebSocket messages,
+  the database, the models and the libraries. Replace <code>&lt;laptop&gt;</code> with the laptop's Wi-Fi address that
+  <code>run_server.bat</code> prints (for example <code>192.168.1.5</code>), or use <code>localhost</code> on the laptop itself.</p>
+</header>
+<nav>
+  <a href="#overview">Overview</a><a href="#flow">Flow</a><a href="#run">Run</a><a href="#structure">Structure</a>
+  <a href="#rest">REST API</a><a href="#ws">WebSocket</a><a href="#db">Database</a><a href="#models">Models</a>
+  <a href="#libs">Libraries</a><a href="#rules">Rules</a>
+</nav>
+<main>
+
+<h2 id="overview">1. What the project does</h2>
+<p>Four cameras (front, back, left, right) watch the road around the car. A <b>server on a laptop</b> (with a GPU when there
+is one) runs the AI models on their pictures: it finds cars, people, motorcycles, potholes, speed breakers, traffic lights,
+road signs and sign boards (English and Urdu), estimates how far they are, decides when something is dangerous and sends
+warnings. <b>Apps</b> (React and Next.js dashboards, React Native and Flutter phone apps) show the four cameras with the
+boxes, warning colours and banners, and speak the warnings. Settings and saved incidents live in a <b>SQLite</b> database on
+the laptop.</p>
+<div class="grid">
+  <div class="card"><b>Live mode</b><p class="muted">A phone opens <code>/camera/live.html</code>, chooses its position and sends its camera
+  pictures to the server; the server checks them and the apps show them with boxes.</p></div>
+  <div class="card"><b>Processed video mode (demo)</b><p class="muted">A video per camera is chosen on <code>/camera</code> (the four backup
+  videos by default). The server checks the whole video, makes one finished video file with the boxes, warnings and voice,
+  and the apps download that file once and play it, so a slow Wi-Fi never lags.</p></div>
+  <div class="card"><b>Incidents</b><p class="muted">The server keeps the last 90 seconds of every camera. A long-press on the live view
+  (or a hard jolt it sees) saves them as an incident with the warnings before it.</p></div>
+</div>
+
+<h2 id="flow">2. The flow: what goes where, and why</h2>
+<div class="flow">
+  <div class="box"><b>Phones (cameras)</b><span class="muted">camera page in the browser</span></div>
+  <div class="arrow">&#8594;</div>
+  <div class="box srv"><b>Server (laptop)</b><span class="muted">FastAPI + models + SQLite</span></div>
+  <div class="arrow">&#8594;</div>
+  <div class="box"><b>Apps</b><span class="muted">React, Next.js, React Native, Flutter</span></div>
+</div>
+
+<h3>Phone camera &#8594; server (<code>ws://&lt;laptop&gt;:8000/ws/camera/{position}</code>)</h3>
+<div class="table"><table>
+<tr><th>What</th><th>Why it is sent</th></tr>
+<tr><td><code>hello</code> (position, size, fps)</td><td>Tells the server which camera this phone is (front, back, left or right).</td></tr>
+<tr><td>Picture: 16-byte header + JPEG, about 30 per second</td><td>The server needs the pictures to run the models. JPEG keeps them small. Only the newest picture of each camera is kept; old ones are dropped, never queued, so there is no growing delay.</td></tr>
+<tr><td><code>motion</code> (accelerometer, GPS speed), HTTPS only</td><td>Lets the server notice a sudden brake or a hard jolt and save an incident.</td></tr>
+<tr><td><code>ping</code></td><td>Measures the round trip time shown on the camera page.</td></tr>
+</table></div>
+
+<h3>Server &#8594; phone camera</h3>
+<div class="table"><table>
+<tr><th>What</th><th>Why</th></tr>
+<tr><td><code>ack</code>, <code>config</code></td><td>Confirms the connection and tells the phone the picture size, quality and rate to send.</td></tr>
+<tr><td><code>replaced</code></td><td>Another phone took the same position: this one stops.</td></tr>
+<tr><td><code>pong</code>, <code>error</code></td><td>Answer to ping; a wrong position or message.</td></tr>
+</table></div>
+
+<h3>App &#8594; server</h3>
+<div class="table"><table>
+<tr><th>What</th><th>Why</th></tr>
+<tr><td>Connect to <code>ws://&lt;laptop&gt;:8000/ws/viewer</code> and send <code>subscribe</code></td><td>To receive the live pictures, boxes, warnings and changes. <code>video</code> is <code>auto</code>, <code>all</code> or <code>none</code>.</td></tr>
+<tr><td>REST calls (section 5)</td><td>To read and change settings, list and play incidents, save an incident, and (on the /camera page) upload, process and choose videos.</td></tr>
+</table></div>
+
+<h3>Server &#8594; app (WebSocket)</h3>
+<div class="table"><table>
+<tr><th>What</th><th>Why</th></tr>
+<tr><td><code>welcome</code></td><td>First message: cameras online, all settings and the processed video of each camera, so the app can draw at once.</td></tr>
+<tr><td>Picture (the phone's same JPEG + camera, numbers, times)</td><td>The apps draw the live picture. The server never re-encodes it, so it stays fast.</td></tr>
+<tr><td><code>overlay</code> after each picture</td><td>The boxes (0..1 of the picture), class, distance, level and <code>near</code> flag: the app draws them itself on any screen size.</td></tr>
+<tr><td><code>warning_state</code></td><td>A camera's warning changed: the apps change colours and banners and speak.</td></tr>
+<tr><td><code>playlist</code></td><td>A camera's processed video is ready (<code>video_url</code>) or being made: the app downloads the whole file once and plays it.</td></tr>
+<tr><td><code>camera_status</code>, <code>stats</code></td><td>Camera online/offline; once a second the speeds, delay, GPU and battery (System status).</td></tr>
+<tr><td><code>settings</code></td><td>Someone changed a setting in any app: every app updates.</td></tr>
+<tr><td><code>board</code></td><td>A sign board was read (English or Urdu) and the English words to say.</td></tr>
+<tr><td><code>incident_detected</code>, <code>incident</code></td><td>An incident is being saved / is saved ("Incident saved" notice).</td></tr>
+</table></div>
+
+<h3>Inside the server</h3>
+<ol>
+  <li><b>Event loop</b> (FastAPI, asyncio): receives pictures and REST calls, sends messages. It never runs a model, so it never blocks.</li>
+  <li><b>Inference thread</b> (the only one that owns the models): takes the newest picture of each camera that is due (front 20/s, back 10/s, sides 8/s), runs YOLO, our road objects model and the road model, then the tracker and the warning rules. When no live picture waits it checks a piece of a whole video.</li>
+  <li><b>Board reader thread</b>: EasyOCR reads sign boards on the front picture a few times per second.</li>
+  <li><b>Processed video thread</b>: makes the finished video files with ffmpeg at low priority.</li>
+  <li><b>Recorder thread</b>: writes incident videos.</li>
+</ol>
+
+<h2 id="run">3. How to run it</h2>
+<div class="table"><table>
+<tr><th>Part</th><th>Double-click</th><th>Opens / needs</th></tr>
+<tr><td>Server</td><td><code>run_server.bat</code></td><td>Installs everything the first time (Python 3.12 must be installed), then prints the addresses. <code>run_server.bat https</code> for phone sensors (port 8443).</td></tr>
+<tr><td>React dashboard</td><td><code>clients/react-web/run.bat</code></td><td><code>http://localhost:5173</code>, Node.js 20+</td></tr>
+<tr><td>Next.js dashboard</td><td><code>clients/nextjs-web/run.bat</code></td><td><code>http://localhost:3000</code>, Node.js 20+</td></tr>
+<tr><td>React Native app</td><td><code>clients/react-native/run.bat</code></td><td>Builds the APK and installs it on a USB phone (Android SDK). Or download the APK from GitHub Releases.</td></tr>
+<tr><td>Flutter app</td><td><code>clients/flutter_app/run.bat</code></td><td>Builds the APK and installs it on a USB phone (Flutter SDK). Or download the APK from GitHub Releases.</td></tr>
+</table></div>
+<p>In an app's server box type <code>&lt;laptop&gt;:8000</code>. Typing <code>&lt;laptop&gt;:8000/camera</code> opens the video page in the browser instead.</p>
+
+<h2 id="structure">4. Project structure</h2>
+<pre>run_server.bat                 start the server (installs on first start)
+server/
+  app/main.py                  builds the FastAPI app: routes, pages, startup
+  app/api/rest.py              every REST API (section 5)
+  app/api/ws_camera.py         WebSocket for phone cameras
+  app/api/ws_viewer.py         WebSocket for the apps
+  app/core/runtime.py          shared state: cameras, pictures, warnings, playlist
+  app/core/scheduler.py        the inference thread (the only owner of the models)
+  app/core/detector.py         YOLOv8n + our road objects model
+  app/core/road.py, lanes.py   TwinLiteNet road area and lane lines (lane change check)
+  app/core/ocr.py, board_phrases.py   sign boards (EasyOCR) and the English words to say
+  app/core/tracker.py, smoother.py    follow objects between pictures, move boxes smoothly
+  app/core/distance.py         distance from box height (pinhole camera rule)
+  app/core/warnings.py         when something is a danger, the warning words, near-only boxes
+  app/core/lights.py, night.py traffic light colour; brightened copy for the AI at night
+  app/core/incidents.py, recorder.py  sudden brake / hard jolt; saving the last 90 s
+  app/core/video_jobs.py       checking whole videos
+  app/core/processed_video.py  making the finished processed video files
+  app/core/playlist.py, replay.py     which video plays as which camera
+  app/storage/db.py            the SQLite database
+  app/models/schemas.py        every setting with its default and checks
+  app/static/camera/           /camera (video page) and live.html (phone camera)
+  weights/                     yolov8n.pt, road_objects.pt, twinlitenet.pth (EasyOCR models are downloaded)
+  tools/                       OCR model download, HTTPS certificate, dataset building and training
+  tests/                       pytest tests
+clients/
+  shared/                      JS client: REST + WebSocket + drawing (used by React, Next.js, React Native)
+  react-web/                   React dashboard
+  nextjs-web/                  Next.js dashboard (same screens, one route each)
+  react-native/                Android app (React Native)
+  flutter_app/                 Android app (Flutter)
+videos/backup/                 the four backup videos
+docs/protocol.md               exact message formats (the contract)</pre>
+
+<h2 id="rest">5. REST API (base <code>http://&lt;laptop&gt;:8000</code>)</h2>
+<p class="muted">All answers are JSON unless noted. Errors always look like <code>{"error": {"code": "NOT_FOUND", "message": "..."}}</code>.
+The function is in <code>server/app/api/rest.py</code>; the client function is in <code>clients/shared/src/client.js</code> (Flutter:
+<code>lib/client.dart</code>). The automatic test page of every route is <code>http://&lt;laptop&gt;:8000/docs</code>.</p>
+
+<h3>Server state</h3>
+<div class="table"><table>
+<tr><th>API and URL</th><th>Why it exists / what it returns</th><th>Server function</th><th>Used by</th></tr>
+<tr><td><span class="m GET">GET</span> <code>http://&lt;laptop&gt;:8000/api/health</code></td><td>Is the server up? GPU name, detector state (<code>ready</code>, <code>loading</code>, <code>stalled</code>...), protocol version, battery. Apps check it before connecting.</td><td><code>health()</code></td><td>Start screens, System check, System status (all apps)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>http://&lt;laptop&gt;:8000/api/status</code></td><td>Each camera online/offline with pictures per second in, checks per second and delay.</td><td><code>status()</code></td><td>Phone camera page, Flutter</td></tr>
+</table></div>
+
+<h3>Settings (shared by every app, saved in SQLite)</h3>
+<div class="table"><table>
+<tr><th>API and URL</th><th>Why it exists / what it does</th><th>Server function</th><th>Used by</th></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/settings</code></td><td>All settings as one object: voice, beep, volume, alert distances, cameras, lanes, fine-tuning numbers.</td><td><code>get_settings()</code></td><td>Every app on start; /camera page (sounds)</td></tr>
+<tr><td><span class="m PATCH">PATCH</span> <code>/api/settings</code><br><small>body e.g. <code>{"volume":0.6}</code> or <code>{"alerts":{"people":{"alert_at_m":8}}}</code></small></td><td>Change some settings. They are checked, saved and sent to every app (<code>settings</code> message). Errors: UNKNOWN_SETTING, INVALID_SETTING, NOT_EDITABLE.</td><td><code>patch_settings()</code></td><td>Settings, Detection and alerts, Vision type, Lane setup, Advanced</td></tr>
+<tr><td><span class="m POST">POST</span> <code>/api/settings/alerts/reset</code></td><td>"Reset to recommended": every alert distance back to its recommended value.</td><td><code>reset_alerts()</code></td><td>Detection and alerts</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/settings/advanced</code></td><td>The fine-tuning numbers with value, default, range, unit, group and description.</td><td><code>advanced_settings()</code></td><td>Advanced screen</td></tr>
+<tr><td><span class="m POST">POST</span> <code>/api/settings/advanced/reset</code></td><td>Every fine-tuning number back to its default.</td><td><code>reset_advanced()</code></td><td>Advanced screen</td></tr>
+</table></div>
+
+<h3>Saved incidents</h3>
+<div class="table"><table>
+<tr><th>API and URL</th><th>Why it exists / what it does</th><th>Server function</th><th>Used by</th></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/incidents?limit=100</code></td><td>Saved incidents, newest first, and the count.</td><td><code>list_incidents()</code></td><td>Saved incidents screen</td></tr>
+<tr><td><span class="m POST">POST</span> <code>/api/incidents</code> <small><code>{"cause":"saved_by_driver"}</code></small></td><td>Save the last 90 s of all four cameras now (the driver long-pressed). Answers 202 at once; an <code>incident</code> message follows when the videos are written.</td><td><code>save_incident()</code></td><td>Live view (long-press)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/incidents/{id}</code></td><td>One incident with its four videos and the warnings before it.</td><td><code>get_incident()</code></td><td>Playback screen</td></tr>
+<tr><td><span class="m DELETE">DELETE</span> <code>/api/incidents/{id}</code></td><td>Delete the incident, its videos and warnings.</td><td><code>delete_incident()</code></td><td>Playback screen</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/incidents/{id}/video/{camera}</code></td><td>One camera's video of the incident (plays in browsers and phones).</td><td><code>incident_video()</code></td><td>Playback screen (all four together)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/incidents/{id}/picture</code></td><td>The front picture shown in the list.</td><td><code>incident_picture()</code></td><td>Saved incidents list</td></tr>
+</table></div>
+
+<h3>Videos: upload, process, choose (the <code>/camera</code> page)</h3>
+<div class="table"><table>
+<tr><th>API and URL</th><th>Why it exists / what it does</th><th>Server function</th><th>Used by</th></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/sources/videos</code></td><td>Every video in the <code>videos/</code> folder (backup videos and uploads) with its size.</td><td><code>list_videos()</code></td><td>/camera page (Videos list)</td></tr>
+<tr><td><span class="m PUT">PUT</span> <code>/api/videos/upload?name=clip.mp4&amp;camera=back</code><br><small>body: the raw video file</small></td><td>Upload a video from a phone for a camera. The camera is kept in the saved file name. Up to 500 MB.</td><td><code>upload_video()</code></td><td>/camera (Front/Back/Left/Right video buttons)</td></tr>
+<tr><td><span class="m POST">POST</span> <code>/api/videos/jobs</code> <small><code>{"path":"videos/backup/front.mp4","camera":"front"}</code></small></td><td>Check a whole video as a camera with the settings of now. The same file, camera and settings are never checked twice.</td><td><code>add_video_job()</code></td><td>/camera (Process button)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/videos/jobs</code></td><td>Every job with its status, progress and English summary.</td><td><code>list_video_jobs()</code></td><td>/camera (Processed videos)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/videos/jobs/{id}</code></td><td>One job's progress (0..1).</td><td><code>get_video_job()</code></td><td>/camera</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/videos/jobs/{id}/result</code></td><td>Boxes and warnings of every checked picture, the warning list and the report.</td><td><code>video_job_result()</code></td><td>/camera result player</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/videos/file?path=videos/...</code></td><td>The original video (with seeking) to play under the drawn boxes.</td><td><code>video_file()</code></td><td>/camera result player</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/playlist</code></td><td>Which video plays as which camera, its state (<code>making_video</code>, <code>ready</code>, <code>off</code>...), its <code>video_url</code>, and the backup videos.</td><td><code>get_playlist()</code></td><td>/camera (Cameras in the app)</td></tr>
+<tr><td><span class="m PUT">PUT</span> <code>/api/playlist</code> <small><code>{"front":"videos/uploads/x.mp4","left":null}</code></small></td><td>Choose the videos. Each is checked first as its camera with the settings of now, then made into a finished video file and played in the apps. <code>null</code> = that camera off.</td><td><code>put_playlist()</code></td><td>/camera (Save and play, Use the 4 backup videos)</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/processed/{key}.mp4</code></td><td>A finished processed video (boxes, warnings, voice burned in) for the apps to download once and play.</td><td><code>processed_video()</code></td><td>Live view slots (all apps)</td></tr>
+</table></div>
+
+<h3>Pages served by the server</h3>
+<div class="table"><table>
+<tr><th>URL</th><th>What it is</th></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/camera</code></td><td>Video page: upload, process, choose which video plays as which camera, watch results with sound.</td></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/camera/live.html</code></td><td>Makes a phone a live camera (choose position, press Play).</td></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/downloads/</code></td><td>APKs and files for phones on the Wi-Fi.</td></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/docs</code></td><td>Automatic page to try every REST API.</td></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/app/</code></td><td>The React dashboard, when it was built.</td></tr>
+<tr><td><code>http://&lt;laptop&gt;:8000/debug/</code></td><td>The team's debug page (all cameras with raw boxes).</td></tr>
+</table></div>
+
+<h2 id="ws">6. WebSocket API</h2>
+<div class="table"><table>
+<tr><th>URL</th><th>Who connects</th><th>Server function</th></tr>
+<tr><td><span class="m WS">WS</span> <code>ws://&lt;laptop&gt;:8000/ws/camera/{front|back|left|right}</code></td><td>A phone camera (live.html). Sends hello, pictures, motion, ping.</td><td><code>camera_ws()</code> in <code>api/ws_camera.py</code></td></tr>
+<tr><td><span class="m WS">WS</span> <code>ws://&lt;laptop&gt;:8000/ws/viewer</code></td><td>Every app. Gets welcome, pictures, overlay, warning_state, playlist, camera_status, stats, settings, board, incident.</td><td><code>viewer_ws()</code> in <code>api/ws_viewer.py</code></td></tr>
+</table></div>
+<p>Example overlay object: <code>{"track_id":7,"cls":"person","box":[0.41,0.38,0.49,0.80],"distance_m":5.4,"level":"danger","near":true}</code>.
+Boxes are 0..1 of the picture so every screen size works. The exact formats are in <code>docs/protocol.md</code>.</p>
+<p><b>Warning codes</b>: <span class="pill">PERSON_AHEAD</span><span class="pill">VEHICLE_AHEAD</span><span class="pill">PERSON_LEFT</span><span class="pill">VEHICLE_LEFT</span><span class="pill">PERSON_RIGHT</span><span class="pill">VEHICLE_RIGHT</span><span class="pill">PERSON_BEHIND</span><span class="pill">VEHICLE_BEHIND</span><span class="pill">RED_LIGHT</span><span class="pill">YELLOW_LIGHT</span><span class="pill">STOP_SIGN</span><span class="pill">ROAD_SIGN</span><span class="pill">POTHOLE</span><span class="pill">SPEED_BREAKER</span><span class="pill">LANE_LEFT</span><span class="pill">LANE_RIGHT</span>.
+Levels: <code>none</code> (no box colour), <code>caution</code> (yellow), <code>danger</code> (orange), <code>info</code> (blue, signs).</p>
+
+<h2 id="db">7. Database</h2>
+<h3>Which database and why</h3>
+<div class="card">
+<p>We use <b>SQLite</b>: one file on the laptop, <code>server/data/driving_assistant.db</code>, opened only by the server
+(<code>server/app/storage/db.py</code>). The apps never open it; they use the REST API, so every app sees the same settings.</p>
+<ul>
+  <li><b>No install, no service:</b> SQLite is built into Python (<code>sqlite3</code>). <code>run_server.bat</code> works on any laptop with nothing extra to set up.</li>
+  <li><b>Fits the data:</b> a few settings rows and the incidents list; one writer (the server), rare writes (a setting changed, an incident saved).</li>
+  <li><b>Safe:</b> transactions and checks (<code>CHECK</code>, foreign keys, <code>ON DELETE CASCADE</code>) keep the data correct even if the laptop switches off.</li>
+  <li><b>Easy to copy:</b> the whole database is one file.</li>
+</ul>
+<p><b>Why not the others:</b></p>
+<div class="table"><table>
+<tr><th>Database</th><th>Why we did not use it</th></tr>
+<tr><td>MySQL / PostgreSQL / SQL Server</td><td>A separate server program to install, run and secure on every laptop, with users and passwords. Built for many users writing at once over a network; we have one server process on one laptop.</td></tr>
+<tr><td>MongoDB</td><td>Also a separate service. Our data is small and relational (an incident has 4 videos and many warnings; an object row has many YOLO classes), which tables with foreign keys describe best.</td></tr>
+<tr><td>Firebase / cloud databases</td><td>Needs the internet and an account. The system must work in a car without internet, and the videos are large.</td></tr>
+<tr><td>Plain JSON files</td><td>No checks, no relations, a half-written file on a crash. (We only use small JSON files for things that are not records: the chosen videos and processed video results.)</td></tr>
+</table></div>
+<p class="muted">Video files are not stored inside the database: they stay in folders (<code>server/data/incidents/&lt;id&gt;/</code>, <code>server/data/processed/</code>) and the database keeps their paths.</p>
+</div>
+
+<h3>The 12 tables</h3>
+<div class="table"><table>
+<tr><th>Table</th><th>Why it exists</th><th>Columns</th></tr>
+<tr><td><code>schema_version</code></td><td>The layout version, so the server can update an old database file safely.</td><td><code>version</code></td></tr>
+<tr><td><code>general_settings</code></td><td>Voice and audio screen (one row).</td><td><code>id</code> (always 1), <code>voice_on</code>, <code>beep_on</code>, <code>voice_volume</code> 0-100, <code>speech_speed</code> 0.5-2, <code>mirror_on</code>, <code>updated_at</code>, <code>side_camera_facing</code> (rear/forward)</td></tr>
+<tr><td><code>vision_types</code></td><td>The driver's vision problems (Vision type screen).</td><td><code>name</code> (peripheral_vision, night_blindness, night_vision), <code>title</code>, <code>description</code>, <code>is_chosen</code></td></tr>
+<tr><td><code>object_settings</code></td><td>Detection and alerts: one row per object (vehicles, people, traffic lights, traffic signs, speed breakers, potholes, sign boards). Its alert distance is also the distance within which a thing gets a (red) box.</td><td><code>name</code>, <code>title</code>, <code>is_safety</code>, <code>detect</code>, <code>announce</code>, <code>alert_distance_m</code>, <code>recommended_distance_m</code>, <code>min_distance_m</code>, <code>max_distance_m</code>, <code>show_text</code>, <code>phase</code></td></tr>
+<tr><td><code>yolo_classes</code></td><td>Links what YOLO finds (car, bus, truck, motorcycle, bicycle, person, traffic light, stop sign) to its object row, with its usual real height for the distance.</td><td><code>name</code>, <code>object</code> &#8594; object_settings, <code>yolo_id</code>, <code>usual_height_m</code></td></tr>
+<tr><td><code>cameras</code></td><td>The four cameras.</td><td><code>name</code> (front/left/right/back), <code>checks_per_second</code>, <code>is_on</code>, <code>horizon_y</code></td></tr>
+<tr><td><code>warning_areas</code></td><td>Lane setup: where in the picture something counts as a danger (own lane).</td><td><code>id</code>, <code>camera</code> &#8594; cameras, <code>object</code> &#8594; object_settings, <code>corners</code> (JSON points 0..1)</td></tr>
+<tr><td><code>ignore_areas</code></td><td>A part of a camera picture to ignore (own dashboard or bonnet).</td><td><code>camera</code> &#8594; cameras, <code>x1</code>, <code>y1</code>, <code>x2</code>, <code>y2</code></td></tr>
+<tr><td><code>advanced_settings</code></td><td>Every fine-tuning number, one per row, so no threshold is hard-coded (Advanced screen).</td><td><code>name</code>, <code>value</code>, <code>unit</code>, <code>description</code></td></tr>
+<tr><td><code>incidents</code></td><td>Saved incidents.</td><td><code>id</code>, <code>cause</code> (sudden_brake, hard_jolt, saved_by_driver), <code>happened_at</code>, <code>length_s</code>, <code>front_picture</code></td></tr>
+<tr><td><code>incident_videos</code></td><td>One video per camera per incident.</td><td><code>id</code>, <code>incident</code> &#8594; incidents (deleted with it), <code>camera</code>, <code>video_file</code></td></tr>
+<tr><td><code>incident_warnings</code></td><td>The warnings before an incident ("Warnings before it").</td><td><code>id</code>, <code>incident</code> &#8594; incidents, <code>camera</code>, <code>time_in_video_s</code>, <code>message</code>, <code>distance_m</code>, <code>colour</code> (orange/yellow), <code>was_spoken</code></td></tr>
+</table></div>
+<p><b>Which API uses which table:</b> <code>GET/PATCH /api/settings</code> and the resets read and write the eight settings tables
+(they are joined into one JSON object); <code>/api/incidents...</code> use the three incident tables.</p>
+
+<h2 id="models">8. AI models (all on the server)</h2>
+<div class="table"><table>
+<tr><th>Model</th><th>What it does</th><th>Where</th></tr>
+<tr><td><b>YOLOv8n (COCO)</b> <code>weights/yolov8n.pt</code></td><td>Finds cars, buses, trucks, motorcycles, bicycles, people, traffic lights and stop signs in every camera picture.</td><td>Server, GPU (CUDA) or CPU, Ultralytics</td></tr>
+<tr><td><b>Our road objects model</b> <code>weights/road_objects.pt</code></td><td>YOLOv8n fine-tuned by us on free road datasets: potholes, speed breakers and road signs (front camera).</td><td>Server</td></tr>
+<tr><td><b>TwinLiteNet</b> <code>weights/twinlitenet.pth</code></td><td>Finds the drivable road and the lane lines (front and back): only things on the road get boxes; lane change check.</td><td>Server, PyTorch</td></tr>
+<tr><td><b>EasyOCR</b> (CRAFT text finder + English and Urdu readers)</td><td>Reads sign boards on the front camera.</td><td>Server, own thread; models downloaded by <code>run_server.bat</code></td></tr>
+<tr><td>Rules (no model)</td><td>Traffic light colour from the box pixels, distance by the pinhole rule, tracking, warnings, night brightening (CLAHE + gamma).</td><td>Server, OpenCV + NumPy</td></tr>
+</table></div>
+<p><b>Phone side and app side: no AI models.</b> The camera phones only take pictures and send them (and their motion sensors).
+The apps only draw what the server sends and speak with the phone's or browser's own text-to-speech. All AI runs on the laptop,
+so cheap phones work and every app gets the same results.</p>
+
+<h2 id="libs">9. Libraries</h2>
+<h3>Server (Python 3.12, <code>server/requirements.txt</code>)</h3>
+<div class="table"><table>
+<tr><th>Library</th><th>Why</th></tr>
+<tr><td>FastAPI, Uvicorn, Pydantic</td><td>The REST and WebSocket server; settings checks.</td></tr>
+<tr><td>PyTorch 2.14 + torchvision 0.29 (CUDA 12.6 or CPU)</td><td>Runs the models (the last versions that support the GTX 10xx GPUs).</td></tr>
+<tr><td>Ultralytics, lap</td><td>YOLOv8 and its tracker helper.</td></tr>
+<tr><td>OpenCV (opencv-python), NumPy</td><td>Decoding pictures, drawing, night vision, light colour, motion.</td></tr>
+<tr><td>EasyOCR, SciPy, scikit-image, Shapely, pyclipper, python-bidi</td><td>Reading sign boards (English and Urdu, right-to-left text).</td></tr>
+<tr><td>psutil</td><td>Battery state (detection is slower on battery).</td></tr>
+<tr><td>sqlite3 (built in)</td><td>The database.</td></tr>
+<tr><td>ffmpeg (program)</td><td>Making the processed video files (H.264 + sound); without it the server sends pictures instead.</td></tr>
+<tr><td>Windows speech (System.Speech)</td><td>The spoken warnings inside processed videos.</td></tr>
+<tr><td>pytest, httpx, websockets</td><td>Tests.</td></tr>
+<tr><td>huggingface_hub, PyYAML</td><td>Downloading datasets and training our road objects model (tools).</td></tr>
+</table></div>
+
+<h3>Shared JS client (<code>clients/shared</code>)</h3>
+<p>No libraries: plain JavaScript (fetch, WebSocket, canvas). Test: Vitest. Used by React, Next.js and React Native.</p>
+
+<h3>React dashboard (<code>clients/react-web</code>)</h3>
+<div class="table"><table>
+<tr><th>Library</th><th>Why</th></tr>
+<tr><td>React 18, React DOM</td><td>The screens.</td></tr>
+<tr><td>Vite + @vitejs/plugin-react</td><td>Development server and build.</td></tr>
+<tr><td>@da/client (shared)</td><td>Server connection and drawing.</td></tr>
+<tr><td>Vitest, Prettier</td><td>Tests and formatting.</td></tr>
+</table></div>
+
+<h3>Next.js dashboard (<code>clients/nextjs-web</code>)</h3>
+<div class="table"><table>
+<tr><th>Library</th><th>Why</th></tr>
+<tr><td>Next.js 14 (App Router), React 18</td><td>The same screens as React, one route per screen.</td></tr>
+<tr><td>@da/client (shared)</td><td>Server connection and drawing.</td></tr>
+<tr><td>Vitest</td><td>Tests.</td></tr>
+</table></div>
+
+<h3>React Native app (<code>clients/react-native</code>)</h3>
+<div class="table"><table>
+<tr><th>Library</th><th>Why</th></tr>
+<tr><td>React Native 0.89, React 19</td><td>The Android app.</td></tr>
+<tr><td>react-native-svg</td><td>Drawing boxes and the road area over the pictures.</td></tr>
+<tr><td>react-native-tts</td><td>Speaking warnings.</td></tr>
+<tr><td>@react-native-async-storage/async-storage</td><td>Remembering the server address and setup.</td></tr>
+<tr><td>react-native-safe-area-context</td><td>Keeping the layout clear of the phone's notch and bars.</td></tr>
+<tr><td>Own native code (Kotlin)</td><td><code>DAProcessedVideo</code> (downloads and plays processed videos with Android's VideoView) and <code>DABeep</code> (beep with ToneGenerator).</td></tr>
+<tr><td>@da/client (shared)</td><td>Server connection.</td></tr>
+<tr><td>Jest, ESLint, Prettier, patch-package</td><td>Tests, checks, formatting, a small fix to react-native-tts.</td></tr>
+</table></div>
+
+<h3>Flutter app (<code>clients/flutter_app</code>)</h3>
+<div class="table"><table>
+<tr><th>Library</th><th>Why</th></tr>
+<tr><td>Flutter (Dart)</td><td>The Android app.</td></tr>
+<tr><td>web_socket_channel</td><td>The live connection (/ws/viewer).</td></tr>
+<tr><td>http</td><td>REST calls and downloading processed videos.</td></tr>
+<tr><td>video_player</td><td>Playing processed videos and incident videos.</td></tr>
+<tr><td>flutter_tts</td><td>Speaking warnings.</td></tr>
+<tr><td>shared_preferences</td><td>Remembering the server address and setup.</td></tr>
+<tr><td>wakelock_plus</td><td>Keeping the screen on while driving.</td></tr>
+<tr><td>url_launcher</td><td>Opening <code>&lt;laptop&gt;:8000/camera</code> in the browser.</td></tr>
+<tr><td>Own native code (Kotlin)</td><td>The beep (<code>da/beep</code> channel, Android ToneGenerator).</td></tr>
+</table></div>
+
+<h3>Camera phones</h3>
+<p>No app to install: the phone's browser opens <code>/camera/live.html</code> (plain JavaScript: camera with getUserMedia,
+JPEG with canvas, WebSocket, motion sensors with DeviceMotion and Geolocation).</p>
+
+<h2 id="rules">10. Rules the system keeps</h2>
+<ul>
+  <li>The event loop never runs a model or decodes a picture: only the inference thread does.</li>
+  <li>Pictures are never queued: each camera keeps only its newest picture.</li>
+  <li>Live pictures are never re-encoded for the apps: the phone's JPEG is forwarded and boxes are sent as JSON.</li>
+  <li>All box positions are 0..1 of the picture.</li>
+  <li>Every threshold is a setting (in the database), never a number hidden in the code.</li>
+  <li>The layout never changes: front big in the centre, left, right and back around it; every camera always shows its picture.</li>
+</ul>
+</main>
+</body>
+</html>

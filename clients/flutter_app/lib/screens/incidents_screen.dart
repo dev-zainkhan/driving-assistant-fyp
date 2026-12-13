@@ -16,6 +16,7 @@ const causeText = {
   'saved_by_driver': 'Saved by driver',
 };
 
+/// An incident's date and time in words.
 String formatWhen(String iso) {
   final t = DateTime.tryParse(iso);
   if (t == null) return iso;
@@ -32,6 +33,7 @@ bool isDriving(Map<String, dynamic>? stats) {
   return cams.values.any((c) => c is Map && c['status'] == 'online' && ((c['in_fps'] as num?) ?? 0) > 1);
 }
 
+/// Saved incidents (slide 46).
 class IncidentsScreen extends StatefulWidget {
   const IncidentsScreen({super.key, required this.session});
   final Session session;
@@ -40,6 +42,7 @@ class IncidentsScreen extends StatefulWidget {
   State<IncidentsScreen> createState() => _IncidentsScreenState();
 }
 
+/// Loads the incident list.
 class _IncidentsScreenState extends State<IncidentsScreen> {
   List<Map<String, dynamic>>? _items;
   String? _error;
@@ -50,6 +53,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     _load();
   }
 
+  /// GET /api/incidents.
   Future<void> _load() async {
     try {
       final r = await widget.session.client.listIncidents();
@@ -154,6 +158,7 @@ class PlaybackScreen extends StatefulWidget {
   State<PlaybackScreen> createState() => _PlaybackScreenState();
 }
 
+/// Plays an incident's four videos together.
 class _PlaybackScreenState extends State<PlaybackScreen> {
   DaClient get client => widget.session.client;
   Map<String, dynamic>? _inc;
@@ -166,6 +171,7 @@ class _PlaybackScreenState extends State<PlaybackScreen> {
     _load();
   }
 
+  /// Load the incident and open its videos.
   Future<void> _load() async {
     try {
       final inc = await client.getIncident(widget.id);
@@ -192,6 +198,7 @@ class _PlaybackScreenState extends State<PlaybackScreen> {
 
   bool get _playing => _players.values.any((c) => c.value.isPlaying);
 
+  /// Play or pause all four videos.
   void _playPause() {
     final play = !_playing;
     for (final c in _players.values) {
@@ -200,12 +207,14 @@ class _PlaybackScreenState extends State<PlaybackScreen> {
     setState(() {});
   }
 
+  /// Jump all four videos to a time.
   void _seek(num seconds) {
     for (final c in _players.values) {
       c.seekTo(Duration(milliseconds: (seconds * 1000).round()));
     }
   }
 
+  /// Delete the incident (DELETE /api/incidents/{id}).
   Future<void> _delete() async {
     final yes = await showDialog<bool>(
       context: context,

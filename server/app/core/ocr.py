@@ -32,6 +32,7 @@ MAX_LINES = 6  # lines kept per board (3 until 2026-12-13: stacked boards lost "
 
 @dataclass
 class Board:
+    """A confirmed sign board reading: its lines, language, box and confidence."""
     text: str  # lines joined with " · ", top to bottom
     lang: str  # "ur" if any Urdu letters, else "en"
     box: tuple[float, float, float, float]  # normalised, around all lines
@@ -40,10 +41,12 @@ class Board:
 
 
 def is_urdu(text: str) -> bool:
+    """Does the text contain Urdu letters?"""
     return any("؀" <= ch <= "ۿ" or "ݐ" <= ch <= "ݿ" for ch in text)
 
 
 def _norm(text: str) -> str:
+    """Lower case letters and digits only, to compare two readings."""
     return " ".join("".join(ch.lower() for ch in text if ch.isalnum() or ch.isspace()).split())
 
 
@@ -104,6 +107,7 @@ class BoardReader(threading.Thread):
     """Worker thread: reads the newest front picture it was given, reports confirmed boards."""
 
     def __init__(self, settings, on_board: Callable[[Board], None], reader_factory=None) -> None:
+        """Prepare the reader thread; the EasyOCR model loads when it starts."""
         super().__init__(name="ocr", daemon=True)
         self.settings = settings
         self.on_board = on_board
@@ -125,11 +129,13 @@ class BoardReader(threading.Thread):
             self._cv.notify()
 
     def stop(self) -> None:
+        """Stop the thread when the server stops."""
         with self._cv:
             self._halt = True
             self._cv.notify()
 
     def _load(self):
+        """Load EasyOCR (English + Urdu) from server/weights/easyocr, never from the internet."""
         if self._reader_factory is not None:
             return self._reader_factory()
         import easyocr
@@ -137,6 +143,7 @@ class BoardReader(threading.Thread):
         return easyocr.Reader(LANGS, gpu=True, model_storage_directory=str(OCR_DIR), download_enabled=False, verbose=False)
 
     def run(self) -> None:
+        """Load the model, then read each front picture handed over."""
         try:
             self._reader = self._load()
             self.ready = True
@@ -166,6 +173,7 @@ class BoardReader(threading.Thread):
             return self._reader.readtext(top)
 
     def read_once(self, img: np.ndarray, vehicle_boxes, t: float) -> Board | None:
+        """Read one picture; report a board read the same way twice in a row."""
         s = self.settings
         t0 = time.perf_counter()
         h, w = img.shape[:2]

@@ -14,7 +14,6 @@ distance. For them the distance comes from how far below the horizon the box's b
 from __future__ import annotations
 
 import dataclasses
-import math
 from app.core.distance import focal_px
 
 SIGN_LABELS = {

@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'protocol.dart';
 
+/// The server address as http://host:port, whatever the user typed.
 String normaliseBaseUrl(String base) {
   var b = base.trim().replaceAll(RegExp(r'/+$'), '');
   if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(b)) b = 'http://$b';
@@ -25,6 +26,7 @@ String? processingPageUrl(String address) {
   return host.isEmpty ? null : '${normaliseBaseUrl(host)}/camera/';
 }
 
+/// An error answer of the server (code and message).
 class ApiError implements Exception {
   ApiError(this.message);
   final String message;
@@ -85,12 +87,14 @@ class DaClient extends ChangeNotifier {
 
   Uri _wsUri(String path) => Uri.parse(baseUrl.replaceFirst(RegExp(r'^http', caseSensitive: false), 'ws') + path);
 
+  /// Change the connection state and redraw.
   void _setConnection(String s) {
     if (connection == s) return;
     connection = s;
     _notify();
   }
 
+  /// Tell the screens that something changed.
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -101,6 +105,7 @@ class DaClient extends ChangeNotifier {
     _open();
   }
 
+  /// Close the WebSocket for good.
   void close() {
     _stopped = true;
     _retry?.cancel();
@@ -110,6 +115,7 @@ class DaClient extends ChangeNotifier {
     _setConnection('closed');
   }
 
+  /// Open /ws/viewer and listen to it.
   Future<void> _open() async {
     _setConnection(_attempt == 0 ? 'connecting' : 'reconnecting');
     final ws = WebSocketChannel.connect(_wsUri('/ws/viewer'));
@@ -127,6 +133,7 @@ class DaClient extends ChangeNotifier {
     _sub = ws.stream.listen(_handle, onDone: () => _onClosed(ws), onError: (_) => _onClosed(ws));
   }
 
+  /// The connection dropped: try again after a growing delay.
   void _onClosed(WebSocketChannel ws) {
     if (_ws != ws) return;
     _ws = null;
@@ -143,6 +150,7 @@ class DaClient extends ChangeNotifier {
     _retry = Timer(Duration(milliseconds: wait), _open);
   }
 
+  /// Handle one message from the server (pictures, boxes, warnings, settings, playlist).
   void _handle(dynamic data) {
     if (data is! String) {
       try {
@@ -237,11 +245,13 @@ class DaClient extends ChangeNotifier {
     _notify();
   }
 
+  /// POST /api/settings/alerts/reset: alert distances back to the recommended ones.
   Future<void> resetAlerts() async {
     settings = await request('POST', '/api/settings/alerts/reset') as Map<String, dynamic>;
     _notify();
   }
 
+  /// POST /api/settings/advanced/reset: fine-tuning numbers back to their defaults.
   Future<void> resetAdvanced() async {
     settings = await request('POST', '/api/settings/advanced/reset') as Map<String, dynamic>;
     _notify();
@@ -260,11 +270,6 @@ class DaClient extends ChangeNotifier {
   /// Save the last 90 s of every camera as an incident (driver held the screen).
   Future<void> saveIncident([String cause = 'saved_by_driver']) => request('POST', '/api/incidents', {'cause': cause});
 
-  Future<Map<String, dynamic>> listVideos() async => await request('GET', '/api/sources/videos') as Map<String, dynamic>;
-  Future<Map<String, dynamic>> getFileSources() async =>
-      await request('GET', '/api/sources/files') as Map<String, dynamic>;
-  Future<void> startFileSources(Map<String, String> files) => request('POST', '/api/sources/files', files);
-  Future<void> stopFileSources() => request('DELETE', '/api/sources/files');
 
   @override
   void dispose() {

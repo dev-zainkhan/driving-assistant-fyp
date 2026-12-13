@@ -21,6 +21,7 @@ Color boxColorFor(String cls, String level, String? state, [bool? near]) {
   return levelColor(level);
 }
 
+/// Colour of a warning level (slides).
 Color levelColor(String level) => switch (level) {
       'caution' => kCaution,
       'danger' => kDanger,
@@ -28,6 +29,7 @@ Color levelColor(String level) => switch (level) {
       _ => Colors.white,
     };
 
+/// Box line width of a warning level.
 double levelWidth(String level) => switch (level) {
       'danger' => 4,
       'caution' => 3,
@@ -35,6 +37,7 @@ double levelWidth(String level) => switch (level) {
       _ => 2,
     };
 
+/// The app's dark theme.
 ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,

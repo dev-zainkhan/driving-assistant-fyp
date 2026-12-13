@@ -14,6 +14,7 @@ log = logging.getLogger("da.ws_viewer")
 
 @router.websocket("/ws/viewer")
 async def viewer_ws(ws: WebSocket) -> None:
+    """WebSocket /ws/viewer: an app connects here to get pictures, boxes, warnings, settings and the processed video list."""
     rt = ws.app.state.runtime
     await ws.accept()
     b = rt.broadcaster

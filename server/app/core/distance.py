@@ -21,6 +21,7 @@ def estimate_distance_m(
     real_heights_m: dict[str, float],
     min_box_height_px: float,
 ) -> float | None:
+    """Distance to an object from its box height and its usual real height (pinhole camera rule)."""
     real_h = real_heights_m.get(cls)
     if real_h is None:
         return None

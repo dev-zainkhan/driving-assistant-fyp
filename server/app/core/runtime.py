@@ -12,7 +12,7 @@ import logging
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from app.core import protocol
@@ -57,6 +57,7 @@ def power_state() -> dict:
 
 
 def default_detector_factory(settings: Settings):
+    """The real detector (tests give a fake one instead)."""
     from app.core.detector import Detector
 
     return Detector(settings)
@@ -64,18 +65,19 @@ def default_detector_factory(settings: Settings):
 
 @dataclass
 class CameraConn:
+    """One connected camera: a phone, or a video file played by the server."""
     session_id: str
     source: str  # "phone" | "file"
     client: str = ""
     video_name: str = ""
-    connected_at: float = field(default_factory=time.time)
     close: Callable[[dict], Any] | None = None  # async callable(msg) that tells the old node and closes it
-    client_stats: dict = field(default_factory=dict)
     motion_ts: float = 0.0  # when the last usable `motion` (phone sensors) message came
 
 
 class CameraPipeline:
+    """Per camera: its tracker, warning rules and road result."""
     def __init__(self, position: str, settings: Settings) -> None:
+        """A new tracker and warning engine for this camera."""
         self.lock = threading.Lock()
         self.tracker = CameraTracker(settings)
         self.engine = WarningEngine(position, settings)
@@ -85,6 +87,7 @@ class CameraPipeline:
         self.lanes = LaneWatcher()  # lane change check (front only)
 
     def set_road(self, mask) -> None:
+        """Use a new road model result for this camera's on-road checks."""
         with self.lock:
             self.road = mask
             self.engine.road = mask
@@ -104,11 +107,13 @@ class CameraPipeline:
 
 
 def zone_name(box) -> str:
+    """Left, centre or right third of the picture (for the apps)."""
     x = (box[0] + box[2]) / 2
     return "left" if x < 1 / 3 else "right" if x > 2 / 3 else "center"
 
 
 class Runtime:
+    """Everything the server shares: cameras, pictures, models, warnings, database, recorder and video jobs."""
     def __init__(
         self,
         settings: Settings,
@@ -116,6 +121,7 @@ class Runtime:
         detector_factory: Callable[[Settings], Any] | None = None,
         db=None,
     ) -> None:
+        """Create the shared parts; nothing runs until start()."""
         self.settings = settings
         self.db = db  # app.storage.db.Database
         self.enable_detector = enable_detector
@@ -162,6 +168,7 @@ class Runtime:
 
     # ---------------- lifecycle ----------------
     async def start(self) -> None:
+        """Start the inference thread, the stats loop and the chosen videos."""
         self.loop = asyncio.get_running_loop()
         from app.sources.file_source import FileSourceManager
 
@@ -177,6 +184,7 @@ class Runtime:
             self.apply_playlist()
 
     async def stop(self) -> None:
+        """Stop videos and threads when the server stops."""
         if self.file_sources:
             self.file_sources.stop_all()
         if self._infer:
@@ -190,11 +198,13 @@ class Runtime:
 
     # ---------------- info ----------------
     def device_name(self) -> str:
+        """Where detection runs, e.g. cuda:0 or cpu."""
         if self.detector is not None:
             return self.detector.device
         return self.settings.device
 
     def detector_state(self) -> str:
+        """ready, loading, disabled, error or stalled."""
         if not self.enable_detector:
             return "disabled"
         if self.detector_error:
@@ -223,6 +233,7 @@ class Runtime:
         return self.settings.show_all_cameras or self.pipelines[position].engine.state.level in ("caution", "danger")
 
     def status_json(self) -> dict:
+        """The stats message: every camera's status and speeds, the GPU and the battery."""
         cams = {}
         for p in POSITIONS:
             c = self.cameras[p]
@@ -253,6 +264,7 @@ class Runtime:
         return self._power_cache[1]
 
     def warning_state_json(self) -> dict:
+        """The warning_state message: every camera's warning now."""
         return {
             "type": "warning_state",
             "ts": int(time.time() * 1000),
@@ -260,6 +272,7 @@ class Runtime:
         }
 
     def welcome_json(self) -> dict:
+        """The first message an app gets: cameras, settings and processed videos."""
         return {
             "type": "welcome",
             "protocol": protocol.PROTOCOL_VERSION,
@@ -285,6 +298,7 @@ class Runtime:
 
     # ---------------- camera registry (event loop) ----------------
     async def register_camera(self, position: str, conn: CameraConn) -> None:
+        """A camera came online (it replaces any older one on that position)."""
         old = self.cameras[position]
         self.cameras[position] = conn
         if old is not None and old.close is not None:
@@ -300,6 +314,7 @@ class Runtime:
         log.info("camera %s online (%s, %s)", position, conn.source, conn.video_name)
 
     def unregister_camera(self, position: str, session_id: str) -> None:
+        """A camera went away: clear its picture and warning."""
         cur = self.cameras[position]
         if cur is None or cur.session_id != session_id:
             return  # already replaced
@@ -313,10 +328,12 @@ class Runtime:
 
     @staticmethod
     def new_session_id() -> str:
+        """A short random id for a camera connection."""
         return uuid.uuid4().hex[:8]
 
     # ---------------- chosen videos as cameras (app/core/playlist.py, app/core/replay.py) ----------------
     def playlist(self) -> dict[str, str | None]:
+        """The video chosen for each camera (server/data/playlist.json, or the backup videos)."""
         from app.config import PLAYLIST_FILE
         from app.core.playlist import load_playlist
 
@@ -436,6 +453,7 @@ class Runtime:
             self.loop.call_soon_threadsafe(self._after_processed, key, ok)
 
     def _after_processed(self, key: str, ok: bool) -> None:
+        """A processed file is ready or failed: play it, or send pictures instead."""
         for cam, jid in list(self.playlist_jobs.items()):
             job = self.video_jobs.get(jid)
             if job is None or job.key != key:
@@ -494,6 +512,7 @@ class Runtime:
 
     # ---------------- display path (event loop) ----------------
     def ingest(self, position: str, seq: int, capture_ts_ms: float, jpeg: bytes, video_t: float | None = None) -> None:
+        """A new camera picture: keep it for detection and the recorder, and send it with its boxes to the apps."""
         server_ts_ms = time.time() * 1000
         self.frame_store.put(position, StoredFrame(seq, capture_ts_ms, server_ts_ms, jpeg))
         self.stats[position].in_fps.tick()
@@ -513,6 +532,7 @@ class Runtime:
             self.broadcaster.publish_frame(position, frame, overlay)
 
     def overlay(self, position: str, seq: int, T: float) -> dict:
+        """The boxes and warning to draw on a camera's newest picture."""
         pl = self.pipelines[position]
         objects = []
         now = time.time()
@@ -563,6 +583,7 @@ class Runtime:
 
     # ---------------- detection path (inference thread) ----------------
     def process_detections(self, position: str, frame: StoredFrame, dets, w: int, h: int, infer_ms: float) -> None:
+        """Turn one detection round into tracks and warnings (inference thread)."""
         t = frame.server_ts_ms / 1000
         pl = self.pipelines[position]
         with pl.lock:
@@ -671,6 +692,7 @@ class Runtime:
         return True
 
     def _save_incident(self, cause: str, detail: dict | None) -> None:
+        """Save an incident now (log why if it cannot be saved)."""
         if not self.recorder.save(cause, detail=detail):
             log.info("%s not saved: nothing recorded, saved a moment ago, or dropped (save in progress)", cause)
 
@@ -696,6 +718,7 @@ class Runtime:
             self.loop.call_soon_threadsafe(self.broadcaster.publish_json, msg)
 
     def tick_warnings(self) -> None:
+        """Let warnings end when their hold time is over, even without new pictures."""
         now = time.time()
         changed = False
         for pos, pl in self.pipelines.items():
@@ -707,16 +730,19 @@ class Runtime:
             self._notify_warning_change()
 
     def _notify_warning_change(self) -> None:
+        """Ask the event loop to send the new warnings (from another thread)."""
         if self.loop is not None:
             self.loop.call_soon_threadsafe(self._publish_warning_state)
 
     def _publish_warning_state(self) -> None:
+        """Send the warnings to the apps and note them for incidents."""
         msg = self.warning_state_json()
         self.recorder.note_warnings(msg["cameras"])  # for "Warnings before it" (slide 47)
         self.broadcaster.publish_json(msg)
 
     # ---------------- periodic ----------------
     async def _stats_loop(self) -> None:
+        """Send the stats message once a second."""
         while True:
             await asyncio.sleep(STATS_EVERY_S)
             self.broadcaster.publish_json(self.status_json())

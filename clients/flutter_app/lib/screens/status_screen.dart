@@ -5,6 +5,7 @@ import '../client.dart';
 import '../protocol.dart';
 import '../widgets/common.dart';
 
+/// System status (slide 44): each camera's speed and delay, GPU and battery.
 class StatusScreen extends StatelessWidget {
   const StatusScreen({super.key, required this.client});
   final DaClient client;

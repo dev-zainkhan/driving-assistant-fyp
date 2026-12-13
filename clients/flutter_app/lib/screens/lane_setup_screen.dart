@@ -14,6 +14,7 @@ const defaultHorizonY = 0.45;
 const defaultCameraH = 1.3;
 const _cameras = {'front': 'Front', 'back': 'Back', 'left': 'Left', 'right': 'Right'};
 
+/// Lane setup: drag the own-lane corners on a camera picture.
 class LaneSetupScreen extends StatefulWidget {
   const LaneSetupScreen({super.key, required this.client});
   final DaClient client;
@@ -22,6 +23,7 @@ class LaneSetupScreen extends StatefulWidget {
   State<LaneSetupScreen> createState() => _LaneSetupScreenState();
 }
 
+/// Keeps the corners while dragging.
 class _LaneSetupScreenState extends State<LaneSetupScreen> {
   String _camera = 'front';
   late double _horizonY;
@@ -40,6 +42,7 @@ class _LaneSetupScreenState extends State<LaneSetupScreen> {
     });
   }
 
+  /// Start from the saved lane of this camera.
   void _load() {
     final s = widget.client.settings;
     _horizonY = ((s?['horizon_y'] as Map?)?[_camera] as num?)?.toDouble() ?? defaultHorizonY;
@@ -54,6 +57,7 @@ class _LaneSetupScreenState extends State<LaneSetupScreen> {
     super.dispose();
   }
 
+  /// Move the nearest corner to the finger.
   void _drag(Offset at, Size size) {
     final y = (at.dy / size.height).clamp(0.05, 0.95);
     setState(() {
@@ -62,6 +66,7 @@ class _LaneSetupScreenState extends State<LaneSetupScreen> {
     });
   }
 
+  /// Save the lane with PATCH /api/settings.
   Future<void> _save() async {
     final ok = await guard(context, () => widget.client.patchSettings({
           'horizon_y': {_camera: _horizonY},

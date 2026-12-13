@@ -19,6 +19,7 @@ WEIGHTS = ROOT / "server" / "weights"
 
 
 def main() -> None:
+    """Fine-tune YOLOv8n on our road objects dataset."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=80)
     ap.add_argument("--patience", type=int, default=20)

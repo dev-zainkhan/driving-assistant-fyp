@@ -8,18 +8,13 @@ helper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helper)
 
 
-def test_links_show_the_live_camera_page_in_normal_mode_only(capsys, monkeypatch):
+def test_links_show_every_page_on_the_laptop_and_the_wifi(capsys, monkeypatch):
     monkeypatch.setattr(helper, "wifi_ip", lambda: "192.168.1.5")
-    helper.links("normal")
+    helper.links()
     out = capsys.readouterr().out
-    assert "http://localhost:8000/camera/live.html" in out and "http://192.168.1.5:8000/camera/live.html" in out
-    assert "http://192.168.1.5:8000/camera\n" in out  # the video processing page
-    helper.links("test")
-    out = capsys.readouterr().out
-    # test mode: the server on this laptop and from a phone, but no camera page
-    assert "http://localhost:8000" in out and "http://192.168.1.5:8000" in out and "live.html" not in out
-    assert "http://192.168.1.5:8000/camera\n" in out  # videos can be processed in test mode too
-    assert "192.168.1.5:8000" in out.split("TYPE THIS IN THE APPS")[1]
+    for path in ("", "/camera", "/camera/live.html", "/downloads/"):
+        assert f"http://localhost:8000{path}\n" in out and f"http://192.168.1.5:8000{path}\n" in out
+    assert "In the phone apps type: 192.168.1.5:8000" in out
 
 
 def test_playlist_in_plain_words():

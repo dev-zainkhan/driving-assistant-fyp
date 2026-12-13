@@ -1,3 +1,4 @@
+/* global globalThis */
 // The server forwards each phone's JPEG unchanged (binary WebSocket frame). React Native's <Image>
 // cannot take bytes, so a frame becomes a data URI. At most one per FRAME_MS per slot is shown;
 // the newest frame wins (never a queue).

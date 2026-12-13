@@ -1,4 +1,4 @@
-"""Backup mode: the server reads local video files as fake cameras (FR-S9).
+"""Video files played as cameras: used when a chosen video cannot be made into a processed file (no ffmpeg).
 
 Each file plays in its own thread at stream_fps, is fitted into the stream size (black bars,
 never stretched, like the phone page) and JPEG-encoded (the job a phone does), then enters
@@ -32,6 +32,7 @@ log = logging.getLogger("da.file_source")
 
 
 def resolve_video(path: str) -> Path:
+    """A video path made absolute (relative paths are inside the project)."""
     p = Path(path)
     if not p.is_absolute():
         p = REPO_DIR / p
@@ -59,21 +60,26 @@ def fit(img: np.ndarray, w: int, h: int) -> np.ndarray:
 
 
 def cache_path(src: Path, w: int, h: int) -> Path:
+    """Where the small copy of a big video is kept."""
     st = src.stat()
     return CACHE_DIR / f"{src.stem}-{st.st_size}-{int(st.st_mtime)}-{w}x{h}.mp4"
 
 
 class FileSource(threading.Thread):
+    """Plays a video file as a camera (used when a processed video file cannot be made)."""
     def __init__(self, rt: "Runtime", position: str, path: Path, replay: bool = False) -> None:
+        """Which camera, which file, and whether to send video times for saved boxes."""
         super().__init__(name=f"file-{position}", daemon=True)
         self.rt, self.position, self.path = rt, position, path
         self.replay = replay  # send each picture's time in the video (for the saved boxes)
         self._halt = threading.Event()
 
     def stop(self) -> None:
+        """Stop playing."""
         self._halt.set()
 
     def run(self) -> None:
+        """Read the video in real time, fit it to the stream size and send it like a phone does."""
         s = self.rt.settings
         w, h = s.stream_width, s.stream_height
         cached = cache_path(self.path, w, h)
@@ -97,6 +103,7 @@ class FileSource(threading.Thread):
         seq, next_t, fails = 0, time.monotonic(), 0
 
         def video_fps(c) -> float:
+            """The video's own frame rate (or the stream rate if unknown)."""
             f = c.get(cv2.CAP_PROP_FPS) or 0
             return f if 1 <= f <= 240 else float(s.stream_fps)
 
@@ -161,7 +168,9 @@ class FileSource(threading.Thread):
 
 
 class FileSourceManager:
+    """Starts and stops the video files that play as cameras."""
     def __init__(self, rt: "Runtime") -> None:
+        """No videos playing yet."""
         self.rt = rt
         self.sources: dict[str, tuple[FileSource, str]] = {}
 
@@ -188,6 +197,7 @@ class FileSourceManager:
         return started
 
     def stop(self, pos: str, notify: bool = True) -> None:
+        """Stop one camera's video."""
         item = self.sources.pop(pos, None)
         self.rt.replays.pop(pos, None)
         if item is None:
@@ -198,6 +208,7 @@ class FileSourceManager:
             self.rt.unregister_camera(pos, session)
 
     def stop_all(self) -> list[str]:
+        """Stop every video (server stopping)."""
         stopped = list(self.sources)
         for pos in stopped:
             self.stop(pos)

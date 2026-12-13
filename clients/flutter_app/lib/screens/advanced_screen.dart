@@ -12,6 +12,7 @@ num clampToStep(num value, num min, num max, num step) {
   return (snapped * 1000).round() / 1000;
 }
 
+/// Advanced settings: the team's fine-tuning numbers by group.
 class AdvancedScreen extends StatefulWidget {
   const AdvancedScreen({super.key, required this.client});
   final DaClient client;
@@ -20,6 +21,7 @@ class AdvancedScreen extends StatefulWidget {
   State<AdvancedScreen> createState() => _AdvancedScreenState();
 }
 
+/// Loads the numbers from GET /api/settings/advanced.
 class _AdvancedScreenState extends State<AdvancedScreen> {
   List<Map<String, dynamic>>? _rows;
 
@@ -29,6 +31,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
     _load();
   }
 
+  /// Get the fine-tuning numbers from the server.
   Future<void> _load() async {
     try {
       final rows = await widget.client.getAdvancedSettings();
@@ -36,6 +39,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
     } catch (_) {}
   }
 
+  /// Save one number with PATCH /api/settings.
   Future<void> _save(String name, Object value) async {
     if (await guard(context, () => widget.client.patchSettings({name: value}), done: 'Saved')) await _load();
   }
@@ -124,6 +128,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
   }
 }
 
+/// One fine-tuning number with a slider.
 class _NumberRow extends StatefulWidget {
   const _NumberRow({
     required this.title,
@@ -147,6 +152,7 @@ class _NumberRow extends StatefulWidget {
   State<_NumberRow> createState() => _NumberRowState();
 }
 
+/// Keeps the slider value while dragging.
 class _NumberRowState extends State<_NumberRow> {
   late final TextEditingController _text = TextEditingController(text: '${widget.value}');
   final _focus = FocusNode();
@@ -172,6 +178,7 @@ class _NumberRowState extends State<_NumberRow> {
     super.dispose();
   }
 
+  /// Save the value once the slider is let go.
   void _commit() {
     final n = num.tryParse(_text.text.trim());
     if (n == null) {

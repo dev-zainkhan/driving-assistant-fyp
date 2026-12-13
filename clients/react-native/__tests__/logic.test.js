@@ -83,18 +83,6 @@ describe("voice", () => {
     expect(nextAnnouncement(newVoiceState(), st, noPeople, 0)).toBeNull();
   });
 });
-import { autoPick } from "../src/screens/SettingsScreens";
-
-describe("backup mode", () => {
-  it("picks videos by position name", () => {
-    const v = (path) => ({ path, name: path.split("/").pop(), size_mb: 1 });
-    expect(autoPick([v("videos/test/front.mp4"), v("videos/road_LEFT.mov"), v("videos/other.mp4")])).toEqual({
-      front: "videos/test/front.mp4",
-      left: "videos/road_LEFT.mov",
-    });
-  });
-});
-
 import { isDriving, missingCameras, missingText } from "../src/logic";
 
 describe("setup flow", () => {

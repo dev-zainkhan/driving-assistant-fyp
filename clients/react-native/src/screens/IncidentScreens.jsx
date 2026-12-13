@@ -17,12 +17,14 @@ const CAMERAS = [
   ["right", "Right"],
 ];
 
+/** An incident's date and time in words for the list. */
 export function formatWhen(iso) {
   const d = new Date(iso);
   const two = (n) => String(n).padStart(2, "0");
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} · ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
+/** Seconds as m:ss. */
 function clock(seconds) {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

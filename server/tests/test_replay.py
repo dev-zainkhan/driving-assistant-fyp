@@ -1,7 +1,4 @@
 """Uploaded videos per camera, near-only boxes, portrait distance and replaying saved boxes (2026-12-13)."""
-import os
-import time
-
 from app.core.distance import estimate_distance_m, focal_px
 from app.core.replay import Replay, fit_transform
 from app.core.video_jobs import camera_from_name
