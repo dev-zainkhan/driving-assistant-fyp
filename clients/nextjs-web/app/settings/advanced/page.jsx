@@ -1,9 +1,9 @@
 "use client";
-// "/settings/advanced" : every fine-tuning number from the database (for the team)
+// "/settings/advanced" : a few plain options (cameras, screen, voice, driving help, incidents)
 import { AdvancedPage } from "../../../src/screens/AdvancedPage";
 import { useDA, useGo } from "../../../src/DAProvider";
 
-/** Route /settings/advanced: fine-tuning numbers. */
+/** Route /settings/advanced: the Advanced screen. */
 export default function Page() {
   const { da } = useDA();
   const go = useGo();

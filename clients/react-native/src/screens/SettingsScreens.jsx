@@ -56,7 +56,11 @@ export function SettingsScreen({ da, go, onDisconnect }) {
         />
         <LinkRow label="System status" hint="Cameras, server and audio" onPress={() => go("status")} />
         <LinkRow label="Lane setup" hint="Own lane and distance for each camera" onPress={() => go("lane")} />
-        <LinkRow label="Advanced" hint="Fine-tuning numbers (for the team)" onPress={() => go("advanced")} />
+        <LinkRow
+          label="Advanced"
+          hint="Cameras, screen, voice and driving help"
+          onPress={() => go("advanced")}
+        />
         <LinkRow
           label="Saved incidents"
           hint="Videos of the last 90 s before each incident"
