@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DrivingAssistantClient } from "@da/client";
+import { DrivingAssistantClient, processingPageUrl } from "@da/client";
 import { unlockSpeech } from "../hooks/useVoice";
 
 /** Slide 5: one big "Start Driving Assistant" button, plus the server address. */
@@ -11,6 +11,10 @@ export function StartScreen({ initialServer, onStart }) {
     setBusy(true);
     setError(null);
     unlockSpeech(); // must happen inside the click so the browser allows voice later
+    if (processingPageUrl(server)) {
+      setBusy(false);
+      return onStart(server); // "<laptop>:8000/camera" opens the video page, no health check
+    }
     try {
       const h = await new DrivingAssistantClient({ baseUrl: server }).getHealth();
       if (h.status !== "ok") throw new Error("server not ready");
