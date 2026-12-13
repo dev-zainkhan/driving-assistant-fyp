@@ -19,6 +19,7 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
           add(BeepPackage()) // NativeModules.DABeep: beep before a spoken warning
+          add(ProcessedVideoPackage()) // <DAProcessedVideo>: a slot's processed video file
         },
     )
   }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ProcessedVideo } from "./ProcessedVideo";
 import { drawImageCover, drawObjects, drawRoad, drawZone } from "@da/client";
 import { BADGE, slotShowsVideo } from "../logic";
 import { WarningPill } from "./WarningPill";
@@ -16,6 +17,16 @@ function brightness(bitmap, probe) {
   return sum / (d.length / 4);
 }
 
+/** What a slot shows while its chosen video is being prepared on the laptop. */
+const PREPARING = {
+  waiting: "Video waiting…",
+  queued: "Video waiting to be checked…",
+  running: "Checking the video on the laptop…",
+  making_video: "Making the processed video…",
+  starting: "Starting…",
+  failed: "This video could not be processed",
+};
+
 /**
  * One fixed slot. Draws the newest JPEG with object-fit: cover maths, then the boxes from
  * the newest overlay. Side/back slots stay fully black unless their camera warns.
@@ -27,9 +38,13 @@ function brightness(bitmap, probe) {
  *   showRoad: draw the road area the server found (overlay.road), default true
  *   demo:    { pill, objects } from demo.js, drawn on top (front slot only)
  *   allCameras: show the picture all the time (server setting show_all_cameras)
+ *   video:   { state, url, progress } this camera's processed video (playlist): with a url the
+ *            whole file is downloaded once and played instead of the pictures
  * children: banners shown at the top left, under the warning pill.
  */
 export function CameraSlot({ client, position, status, warning, zones, view, children }) {
+  const video = view?.video;
+  const playsFile = !!video?.url;
   const canvasRef = useRef(null);
   const demo = view?.demo;
   const [isDark, setIsDark] = useState(false);
@@ -158,22 +173,31 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
     };
   }, [client, position]);
 
-  const live = status === "online";
+  const live = status === "online" || playsFile;
   const pill =
     demo?.pill ??
     (live && showVideo && (warning.level === "danger" || warning.level === "caution") ? warning : null);
 
   return (
     <div
-      className={`slot slot-${position} ${showVideo ? "on" : "off"} lvl-${demo?.pill?.level ?? warning.level} ${night ? "night" : ""}`}
+      className={`slot slot-${position} ${showVideo || playsFile ? "on" : "off"} lvl-${demo?.pill?.level ?? warning.level} ${night && !playsFile ? "night" : ""}`}
     >
       <canvas ref={canvasRef} />
+      {playsFile && <ProcessedVideo url={video.url} />}
+      {!playsFile && video && PREPARING[video.state] && (
+        <div className="video-tag">
+          {PREPARING[video.state]}
+          {video.state === "running" || video.state === "making_video"
+            ? ` ${Math.round((video.progress ?? 0) * 100)}%`
+            : ""}
+        </div>
+      )}
       <div className="badge" aria-label={`${position} camera`}>
         {BADGE[position]}
         {position === "front" && live && <span className="badge-dot" />}
       </div>
-      {!live && !demo && <div className="offline-tag">offline</div>}
-      {night && <div className="night-tag">Night vision</div>}
+      {!live && !demo && !video && <div className="offline-tag">offline</div>}
+      {night && !playsFile && <div className="night-tag">Night vision</div>}
       <div className="slot-top">
         {pill && (
           <WarningPill

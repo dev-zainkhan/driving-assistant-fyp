@@ -18,7 +18,7 @@ const CAUSE_TEXT = { sudden_brake: "Sudden brake", hard_jolt: "Hard jolt", saved
  * Tap: only two buttons, Windscreen (AR mirror) and Settings. Hold 1 s: save an incident.
  */
 export function LiveView({ da, onSettings, onOpenIncident }) {
-  const { client, cameras, warnings, settings, connection } = da;
+  const { client, cameras, warnings, settings, connection, playlist } = da;
   const [menu, setMenu] = useState(false);
   const [mirrored, setMirrored] = useState(false);
   const [board, setBoard] = useState(null);
@@ -118,6 +118,7 @@ export function LiveView({ da, onSettings, onOpenIncident }) {
       status={cameras[p]}
       warning={warnings[p]}
       settings={settings}
+      video={playlist?.[p] ? { ...playlist[p], url: client.videoUrl(playlist[p].video_url) } : null}
       night={night}
       style={style}
     >

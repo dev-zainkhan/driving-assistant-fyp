@@ -27,7 +27,7 @@ function say(text, settings) {
  * demo: one entry of demo.js to show for a few seconds (Settings > Demo screens), or null.
  */
 export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
-  const { client, cameras, warnings, settings, connection, stats } = da;
+  const { client, cameras, warnings, settings, connection, stats, playlist } = da;
   const [menu, setMenu] = useState(false);
   const [mirrored, setMirrored] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -187,6 +187,7 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
               focusY: focusFor(p),
               showRoad: settings?.show_road !== false,
               allCameras: settings?.show_all_cameras === true,
+              video: playlist?.[p] ? { ...playlist[p], url: client.videoUrl(playlist[p].video_url) } : null,
               demo: p === "front" ? demoView : null,
             }}
             zones={

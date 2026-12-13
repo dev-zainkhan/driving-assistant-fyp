@@ -154,6 +154,11 @@ class Runtime:
         # with its saved boxes (no detection on that camera meanwhile).
         self.replays: dict[str, Any] = {}
         self.playlist_jobs: dict[str, str] = {}  # camera -> id of the job of its chosen video
+        from app.config import PROCESSED_DIR
+        from app.core.processed_video import ProcessedVideos
+
+        # One finished video file per chosen video (boxes and sound burned in); phones play it.
+        self.processed = ProcessedVideos(PROCESSED_DIR, lambda: self.settings, self._processed_done)
 
     # ---------------- lifecycle ----------------
     async def start(self) -> None:
@@ -201,7 +206,16 @@ class Runtime:
         return "ready"
 
     def camera_status(self, position: str) -> str:
-        return "online" if self.cameras[position] is not None else "offline"
+        """online: a phone or server video sends pictures, or the apps play this camera's
+        processed video file (playlist); else offline."""
+        if self.cameras[position] is not None or self.plays_file(position):
+            return "online"
+        return "offline"
+
+    def plays_file(self, position: str) -> bool:
+        """Do the apps play a finished processed video file as this camera?"""
+        job = self.video_jobs.get(self.playlist_jobs.get(position, ""))
+        return job is not None and job.status == "done" and self.processed.state(job.key) == "ready"
 
     def camera_active(self, position: str) -> bool:
         """Does a viewer in "auto" mode get this camera's video? With show_all_cameras (default
@@ -252,6 +266,7 @@ class Runtime:
             "server_version": protocol.SERVER_VERSION,
             "cameras": [{"position": p, "status": self.camera_status(p)} for p in POSITIONS],
             "settings": self.settings.model_dump(),
+            "playlist": self.playlist_brief(),  # added 2026-12-13: processed video files to play
         }
 
     # ---------------- settings (event loop) ----------------
@@ -291,7 +306,7 @@ class Runtime:
         self.cameras[position] = None
         self.frame_store.clear(position)
         had_warning = self.pipelines[position].reset()
-        self.broadcaster.publish_json(protocol.msg_camera_status(position, "offline"))
+        self.broadcaster.publish_json(protocol.msg_camera_status(position, self.camera_status(position)))
         if had_warning:
             self.broadcaster.publish_json(self.warning_state_json())
         log.info("camera %s offline", position)
@@ -341,7 +356,8 @@ class Runtime:
                 continue
             self.playlist_jobs[cam] = job.id
             if job.status == "done":
-                asyncio.ensure_future(self.start_replay(job.id))
+                self._job_ready(job.id)
+        self.broadcast_playlist()
 
     def playlist_status(self) -> dict:
         """For the /camera page: each camera's chosen video and whether it is processed / playing."""
@@ -357,20 +373,83 @@ class Runtime:
             elif job is None or job.path != path:
                 state = "waiting"
             elif job.status == "done":
-                rp = self.replays.get(cam)
-                state = "playing" if rp is not None and rp.job_id == job.id else "starting"
+                file_state = self.processed.state(job.key)
+                if file_state == "ready":
+                    state = "ready"  # the apps play the processed video file
+                elif file_state in ("queued", "making"):
+                    state = "making_video"
+                else:  # no ffmpeg, or the file failed: pictures are sent instead
+                    rp = self.replays.get(cam)
+                    state = "playing" if rp is not None and rp.job_id == job.id else "starting"
             else:
                 state = job.status  # queued | running | failed
-            cams[cam] = {"path": path, "state": state, "progress": round(job.progress, 3) if job else 0.0,
-                         "job": job.id if job else None, "error": job.error if job else None}
+            progress = job.progress if job else 0.0
+            if state == "making_video":
+                progress = self.processed.progress.get(job.key, 0.0)
+            cams[cam] = {"path": path, "state": state, "progress": round(progress, 3),
+                         "job": job.id if job else None, "error": job.error if job else None,
+                         "video_url": f"/api/processed/{job.key}.mp4" if state == "ready" else None}
         return {"enabled": self.settings.replay_uploads, "cameras": cams,
                 "backup": backup_videos(self.video_jobs.repo_dir)}
 
+    def playlist_brief(self) -> dict:
+        """For the apps (welcome and `playlist` messages): camera -> {state, video_url, name}."""
+        try:
+            st = self.playlist_status()
+        except Exception:
+            log.exception("playlist status")
+            return {}
+        return {cam: {"state": c["state"], "video_url": c["video_url"], "progress": c["progress"],
+                      "name": (c["path"] or "").rsplit("/", 1)[-1] or None}
+                for cam, c in st["cameras"].items()}
+
+    def broadcast_playlist(self) -> None:
+        """Tell the apps which processed video files to play (event loop). A camera that plays a
+        file counts as online, so the setup check finds it."""
+        self.broadcaster.publish_json({"type": "playlist", "cameras": self.playlist_brief()})
+        for cam in POSITIONS:
+            if self.cameras[cam] is None:  # no live pictures: its status follows the playlist
+                self.broadcaster.publish_json(protocol.msg_camera_status(cam, self.camera_status(cam)))
+
     def _video_done(self, job) -> None:
-        """A video's result is ready (any thread). If it is a camera's chosen video, it plays."""
+        """A video's result is ready (any thread). If it is a camera's chosen video, its file is made."""
         if not self.settings.replay_uploads or self.loop is None or self.playlist_jobs.get(job.camera) != job.id:
             return
-        self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.start_replay(job.id)))
+        self.loop.call_soon_threadsafe(self._job_ready, job.id)
+
+    def _job_ready(self, job_id: str) -> None:
+        """A chosen video is checked (event loop): make its processed video file; with no ffmpeg,
+        send its pictures with the saved boxes instead."""
+        job = self.video_jobs.get(job_id)
+        if job is None or self.playlist_jobs.get(job.camera) != job_id:
+            return
+        state = self.processed.request(job.key, lambda: (self.video_jobs.result(job_id), self.video_jobs.file_for(job.path)))
+        if state == "ready":
+            self._show_file(job.camera)
+        elif state == "unavailable":
+            asyncio.ensure_future(self.start_replay(job_id))
+        self.broadcast_playlist()
+
+    def _processed_done(self, key: str, ok: bool) -> None:
+        """A processed video file is ready or failed (its own thread)."""
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(self._after_processed, key, ok)
+
+    def _after_processed(self, key: str, ok: bool) -> None:
+        for cam, jid in list(self.playlist_jobs.items()):
+            job = self.video_jobs.get(jid)
+            if job is None or job.key != key:
+                continue
+            if ok:
+                self._show_file(cam)
+            else:
+                asyncio.ensure_future(self.start_replay(jid))  # fall back to sending pictures
+        self.broadcast_playlist()
+
+    def _show_file(self, cam: str) -> None:
+        """The apps now play this camera's processed file: stop sending its pictures."""
+        if self.file_sources is not None and cam in self.file_sources.sources:
+            self.file_sources.stop(cam)
 
     async def start_replay(self, job_id: str) -> bool:
         """Play a processed video as its camera with the saved boxes (event loop). A phone that is

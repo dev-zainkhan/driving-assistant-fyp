@@ -5,6 +5,7 @@ import Svg, { Polygon, Rect, Text as SvgText } from "react-native-svg";
 import { FRAME_MS, jpegDataUri, slotBoxes, slotRoad } from "../frames";
 import { BADGE, slotShowsVideo } from "../logic";
 import { C, levelColor } from "../theme";
+import { ProcessedVideo } from "./ProcessedVideo";
 import { WarningPill } from "./WarningPill";
 
 /**
@@ -15,7 +16,22 @@ import { WarningPill } from "./WarningPill";
  * night: thick boxes with labels (slide 30). React Native has no picture filter, so the picture
  * itself is not brightened here; the server's night vision still helps detection.
  */
-export function CameraSlot({ client, position, status, warning, settings, night, children, style }) {
+/** What a slot shows while its chosen video is being prepared on the laptop. */
+const PREPARING = {
+  waiting: "Video waiting…",
+  queued: "Video waiting to be checked…",
+  running: "Checking the video on the laptop…",
+  making_video: "Making the processed video…",
+  starting: "Starting…",
+  failed: "This video could not be processed",
+};
+
+/**
+ * video: { state, url, progress } this camera's processed video (playlist, 2026-12-13): with a
+ * url the whole file is downloaded once and played (native view) instead of the pictures.
+ */
+export function CameraSlot({ client, position, status, warning, settings, night, children, style, video }) {
+  const playsFile = !!video?.url;
   const showVideo =
     status === "online" && slotShowsVideo(position, warning, settings?.show_all_cameras === true);
   const [uri, setUri] = useState(null);
@@ -60,7 +76,7 @@ export function CameraSlot({ client, position, status, warning, settings, night,
     };
   }, [client, position]);
 
-  const live = status === "online";
+  const live = status === "online" || playsFile;
   const srcW = settings?.stream_width ?? 640;
   const srcH = settings?.stream_height ?? 360;
   const visible = showVideo && uri;
@@ -80,10 +96,19 @@ export function CameraSlot({ client, position, status, warning, settings, night,
       style={[st.slot, outline, style]}
       onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      {visible ? (
+      {visible && !playsFile ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
       ) : null}
-      {visible ? (
+      {playsFile ? <ProcessedVideo url={video.url} /> : null}
+      {!playsFile && video && PREPARING[video.state] ? (
+        <Text style={st.preparing}>
+          {PREPARING[video.state]}
+          {video.state === "running" || video.state === "making_video"
+            ? ` ${Math.round((video.progress ?? 0) * 100)}%`
+            : ""}
+        </Text>
+      ) : null}
+      {visible && !playsFile ? (
         <Svg style={StyleSheet.absoluteFill} width={size.w} height={size.h}>
           {road.map((pts, i) => (
             <Polygon
@@ -129,7 +154,7 @@ export function CameraSlot({ client, position, status, warning, settings, night,
         <Text style={st.badgeText}>{BADGE[position]}</Text>
         {position === "front" && live ? <View style={st.badgeDot} /> : null}
       </View>
-      {!live ? <Text style={st.offline}>offline</Text> : null}
+      {!live && !video ? <Text style={st.offline}>offline</Text> : null}
       {night && visible ? <Text style={st.night}>Night vision</Text> : null}
       <View style={[st.top, side && st.topSide]}>
         {pill ? <WarningPill level={pill.level} text={pill.text} compact={side} /> : null}
@@ -140,6 +165,18 @@ export function CameraSlot({ client, position, status, warning, settings, night,
 }
 
 const st = StyleSheet.create({
+  preparing: {
+    position: "absolute",
+    alignSelf: "center",
+    bottom: 10,
+    color: "#e5e7eb",
+    backgroundColor: "rgba(30,41,59,0.85)",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    fontSize: 12,
+    overflow: "hidden",
+  },
   slot: {
     backgroundColor: "#000",
     borderRadius: 12,

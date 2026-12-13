@@ -121,6 +121,13 @@ class _LiveViewState extends State<LiveView> {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(session: widget.session)));
   }
 
+  /// This camera's processed video from the playlist, with its full address (or null).
+  Map<String, dynamic>? _videoFor(DaClient client, String p) {
+    final v = client.playlist[p];
+    if (v is! Map<String, dynamic>) return null;
+    return {...v, 'url': client.videoUrl(v['video_url'] as String?)};
+  }
+
   List<List<double>> _zonesFor(String p) {
     if (!_stats) return const [];
     final zones = client.settings?['zones'] as Map?;
@@ -156,6 +163,7 @@ class _LiveViewState extends State<LiveView> {
                 zones: _zonesFor(p),
                 showRoad: s?['show_road'] != false,
                 allCameras: s?['show_all_cameras'] == true,
+                video: _videoFor(client, p),
                 extra: p == 'front' && info != null ? _SignBanner(info) : null,
               );
           return Listener(

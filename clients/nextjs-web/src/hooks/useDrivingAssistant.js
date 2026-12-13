@@ -23,6 +23,7 @@ export function useDrivingAssistant(baseUrl) {
   const [warnings, setWarnings] = useState(client.warnings);
   const [settings, setSettings] = useState(client.settings);
   const [stats, setStats] = useState(null);
+  const [playlist, setPlaylist] = useState(client.playlist);
   const [error, setError] = useState(null);
   useEffect(() => {
     const offs = [
@@ -33,7 +34,9 @@ export function useDrivingAssistant(baseUrl) {
       client.on("welcome", () => {
         setCameras({ ...client.cameras });
         setSettings(client.settings);
+        setPlaylist(client.playlist);
       }),
+      client.on("playlist", () => setPlaylist(client.playlist)),
       client.on("settings", (m) => setSettings(m.settings)),
       client.on("camera_status", () => setCameras({ ...client.cameras })),
       client.on("warning_state", () => setWarnings({ ...client.warnings })),
@@ -75,6 +78,7 @@ export function useDrivingAssistant(baseUrl) {
     warnings,
     settings,
     stats,
+    playlist,
     updateSettings,
     resetAlerts,
     error,

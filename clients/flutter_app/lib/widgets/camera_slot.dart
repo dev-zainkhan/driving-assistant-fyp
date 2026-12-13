@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../client.dart';
 import '../protocol.dart';
 import '../theme.dart';
+import 'processed_video.dart';
 import 'warning_pill.dart';
 
 /// Source rectangle so the picture covers the slot; focusY keeps that height in view.
@@ -48,6 +49,7 @@ class CameraSlot extends StatefulWidget {
     this.zones = const [],
     this.showRoad = true,
     this.allCameras = false,
+    this.video,
     this.extra,
   });
 
@@ -60,6 +62,7 @@ class CameraSlot extends StatefulWidget {
   final List<List<double>> zones; // lane polygons to outline (debug view), flattened [x,y,x,y...]
   final bool showRoad; // draw the road area found by the road model (settings.show_road)
   final bool allCameras; // show the picture all the time (settings.show_all_cameras)
+  final Map<String, dynamic>? video; // this camera's processed video {state, url, progress} (playlist)
   final Widget? extra; // e.g. the red light / sign board banner on the front slot
 
   @override
@@ -138,7 +141,9 @@ class _CameraSlotState extends State<CameraSlot> {
 
   @override
   Widget build(BuildContext context) {
-    final show = widget.online && slotShowsVideo(widget.position, widget.warning, widget.allCameras);
+    final videoUrl = widget.video?['url'] as String?;
+    final preparing = videoUrl == null ? preparingText(widget.video) : null;
+    final show = videoUrl == null && widget.online && slotShowsVideo(widget.position, widget.warning, widget.allCameras);
     final w = widget.warning;
     final side = widget.position == 'left' || widget.position == 'right';
     return ClipRRect(
@@ -154,8 +159,10 @@ class _CameraSlotState extends State<CameraSlot> {
                   painter: _SlotPainter(_pic, widget.focusY, widget.night),
                 ),
               ),
-            Positioned(left: 8, bottom: 8, child: _Badge(widget.position, live: widget.online)),
-            if (!widget.online)
+            if (videoUrl != null) ProcessedVideo(url: videoUrl),
+            if (preparing != null) preparingTag(preparing),
+            Positioned(left: 8, bottom: 8, child: _Badge(widget.position, live: widget.online || videoUrl != null)),
+            if (!widget.online && widget.video == null)
               const Center(
                 child: Text('offline', style: TextStyle(color: Colors.white38, fontSize: 13, letterSpacing: 1)),
               ),

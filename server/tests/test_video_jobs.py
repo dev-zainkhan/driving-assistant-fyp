@@ -1,4 +1,5 @@
 """Whole video files: processed at the detector's speed, results reused, upload and REST routes."""
+import time
 from types import SimpleNamespace
 
 import cv2
@@ -157,9 +158,7 @@ def test_rest_upload_job_result_and_file(tmp_path, monkeypatch):
         assert c.put("/api/videos/upload?name=b.avi", content=data).status_code == 413
 
 
-def test_chosen_video_is_processed_as_its_camera_and_then_plays_as_it(tmp_path, monkeypatch):
-    """2026-12-13: the camera is kept in the upload's name; a video chosen for a camera on /camera
-    (PUT /api/playlist) is processed as that camera and then plays as it with its saved boxes."""
+def _chosen_video_app(tmp_path, monkeypatch):
     from app.sources import file_source
 
     app = create_app(enable_detector=False)
@@ -167,11 +166,34 @@ def test_chosen_video_is_processed_as_its_camera_and_then_plays_as_it(tmp_path, 
     (tmp_path / "videos").mkdir()
     rt.video_jobs.repo_dir = tmp_path
     rt.video_jobs.results_dir = tmp_path / "results"
+    rt.processed.out_dir = tmp_path / "processed"
     monkeypatch.setattr("app.config.UPLOADS_DIR", tmp_path / "videos" / "uploads")
-    monkeypatch.setattr("app.config.PLAYLIST_FILE", tmp_path / "playlist.json")
     monkeypatch.setattr(rest, "REPO_DIR", tmp_path)
     monkeypatch.setattr(file_source, "REPO_DIR", tmp_path)
-    data = write_video(tmp_path / "clip.avi", seconds=0.5).read_bytes()
+    monkeypatch.setattr("app.core.processed_video.speak_to_wav", lambda *a, **k: False)  # no Windows voice in tests
+    return app, rt, write_video(tmp_path / "clip.avi", seconds=0.5).read_bytes()
+
+
+def _wait(pred, s=20.0):
+    end = time.time() + s
+    while time.time() < end:
+        if pred():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_chosen_video_is_processed_as_its_camera_then_its_finished_file_plays(tmp_path, monkeypatch):
+    """2026-12-13: the camera is kept in the upload's name; a video chosen for a camera on /camera
+    (PUT /api/playlist) is checked as that camera, then made into one finished video file (boxes
+    and sound burned in) that the apps download and play; no pictures are sent for it."""
+    import shutil
+
+    import pytest
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg is not installed")
+    app, rt, data = _chosen_video_app(tmp_path, monkeypatch)
     with TestClient(app) as c:
         assert c.put("/api/videos/upload?name=a.avi&camera=roof", content=data).status_code == 400
         up = c.put("/api/videos/upload?name=clip.avi&camera=back", content=data).json()
@@ -186,16 +208,35 @@ def test_chosen_video_is_processed_as_its_camera_and_then_plays_as_it(tmp_path, 
         run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
         res = c.get(f"/api/videos/jobs/{job['id']}/result").json()
         assert res["camera"] == "back" and "(back camera)" in res["summary"]["lines"][0]
-        for _ in range(40):  # the replay starts on the event loop
-            if "back" in rt.replays:
-                break
-            time.sleep(0.05)
-        assert "back" in rt.replays and c.get("/api/sources/files").json()["running"] == {"back": up["name"]}
+        assert _wait(lambda: c.get("/api/playlist").json()["cameras"]["back"]["state"] == "ready")
+        url = c.get("/api/playlist").json()["cameras"]["back"]["video_url"]
+        f = c.get(url)
+        assert f.status_code == 200 and f.headers["content-type"] == "video/mp4" and len(f.content) > 1000
+        assert rt.playlist_brief()["back"]["video_url"] == url  # also in welcome and `playlist` messages
+        assert "back" not in rt.replays and c.get("/api/sources/files").json()["running"] == {}
+        assert c.get("/api/status").json()["cameras"]["back"]["status"] == "online"  # the setup check finds it
+        assert c.get("/api/processed/../x.mp4").status_code == 404
+        c.put("/api/playlist", json={"back": None})
+        assert c.get("/api/playlist").json()["cameras"]["back"]["state"] == "off"
+        assert c.get("/api/status").json()["cameras"]["back"]["status"] == "offline"
+
+
+def test_without_ffmpeg_the_chosen_video_is_sent_as_pictures(tmp_path, monkeypatch):
+    """No ffmpeg: the processed video plays as its camera by sending its pictures with the saved boxes."""
+    from app.core.processed_video import ProcessedVideos
+
+    monkeypatch.setattr(ProcessedVideos, "available", staticmethod(lambda: False))
+    app, rt, data = _chosen_video_app(tmp_path, monkeypatch)
+    with TestClient(app) as c:
+        up = c.put("/api/videos/upload?name=clip.avi&camera=back", content=data).json()
+        c.put("/api/playlist", json={"back": up["path"]})
+        run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
+        assert _wait(lambda: "back" in rt.replays, 2)
+        assert c.get("/api/sources/files").json()["running"] == {"back": up["name"]}
         assert c.get("/api/playlist").json()["cameras"]["back"]["state"] == "playing"
         # live server videos with backup=true: not on the camera that has a chosen video
         write_video(tmp_path / "videos" / "demo.avi", seconds=0.5)
         r = c.post("/api/sources/files?backup=true", json={"back": "videos/demo.avi", "left": "videos/demo.avi"}).json()
         assert r == {"started": ["left"], "uploaded": ["back"]}
-        # no video for a camera: it stops
-        c.put("/api/playlist", json={"back": None})
+        c.put("/api/playlist", json={"back": None})  # no video for a camera: it stops
         assert "back" not in rt.replays and "back" not in c.get("/api/sources/files").json()["running"]

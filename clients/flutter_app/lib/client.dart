@@ -46,6 +46,8 @@ class DaClient extends ChangeNotifier {
   final Map<String, CameraWarning> warnings = {for (final p in positions) p: const CameraWarning()};
   Map<String, dynamic>? settings;
   Map<String, dynamic>? stats;
+  /// camera -> {state, video_url, progress, name}: the processed video it plays (2026-12-13).
+  Map<String, dynamic> playlist = {};
 
   final _frames = StreamController<ViewerFrame>.broadcast();
   final _overlays = StreamController<CameraOverlay>.broadcast();
@@ -161,6 +163,10 @@ class DaClient extends ChangeNotifier {
         for (final c in (m['cameras'] as List? ?? const [])) {
           cameras[c['position'] as String] = c['status'] as String;
         }
+        if (m['playlist'] is Map<String, dynamic>) playlist = m['playlist'] as Map<String, dynamic>;
+        _notify();
+      case 'playlist': // which processed video file each camera plays
+        playlist = (m['cameras'] as Map<String, dynamic>?) ?? {};
         _notify();
       case 'overlay':
         _overlays.add(CameraOverlay.fromJson(m));
@@ -186,6 +192,9 @@ class DaClient extends ChangeNotifier {
         _notify();
     }
   }
+
+  /// Full address of a processed video (`video_url` in the playlist), or null.
+  String? videoUrl(String? path) => path == null ? null : '$baseUrl$path';
 
   // ---------------- REST ----------------
   Future<dynamic> request(String method, String path, [Object? body]) async {

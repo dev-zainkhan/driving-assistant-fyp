@@ -42,6 +42,8 @@ export class DrivingAssistantClient {
   warnings = { front: EMPTY_WARNING, left: EMPTY_WARNING, right: EMPTY_WARNING, back: EMPTY_WARNING };
   settings = null;
   stats = null;
+  /** camera -> { state, video_url, progress, name } of the processed video it plays (2026-12-13). */
+  playlist = {};
 
   constructor(options) {
     this.opts = { video: "auto", backoffMs: [1000, 2000, 4000, 5000], ...options };
@@ -150,7 +152,12 @@ export class DrivingAssistantClient {
       case "welcome":
         this.settings = m.settings;
         for (const c of m.cameras) this.cameras[c.position] = c.status;
+        if (m.playlist) this.playlist = m.playlist;
         this.emit("welcome", m);
+        break;
+      case "playlist": // which processed video file each camera plays (sent when it changes)
+        this.playlist = m.cameras ?? {};
+        this.emit("playlist", m);
         break;
       case "overlay":
         this.emit("overlay", m);
@@ -198,6 +205,14 @@ export class DrivingAssistantClient {
       throw new Error(msg);
     }
     return json;
+  }
+
+  /**
+   * Full address of a processed video (`video_url` in the playlist), or null.
+   * @param {string | null | undefined} path e.g. "/api/processed/0123456789abcdef.mp4"
+   */
+  videoUrl(path) {
+    return path ? `${this.baseUrl}${path}` : null;
   }
 
   getHealth() {

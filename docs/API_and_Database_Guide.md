@@ -80,6 +80,7 @@ PATCH errors (status 400): `UNKNOWN_SETTING`, `UNKNOWN_OBJECT`, `NOT_EDITABLE` (
 | `PUT /api/videos/upload?name=clip.mp4&camera=back` | Upload one whole video for one camera; the request body is the raw file. Saved in `videos/uploads/` with the camera in its name (limit `video_upload_max_mb`, 500 MB) | `upload_video()` | `uploadOne()` in `process.js` | Video processing page, "Front / Back / Left / Right video" buttons |
 | `POST /api/videos/jobs` | Process a video as a camera: `{"path": "videos/backup/front.mp4", "camera": "front"}`. The same file, camera and settings are not processed twice | `add_video_job()` | `startJob()` in `process.js` | "Process" button in "Videos" (with a camera list) |
 | `GET /api/playlist` | Which video plays as which camera in the apps, whether it is processed / playing, and the 4 backup videos | `get_playlist()` | `loadPlaylist()` in `process.js` | "Cameras in the app" |
+| `GET /api/processed/<key>.mp4` | A finished processed video (boxes, warnings and sound burned in) for the apps to download once and play | `processed_video()` | `client.videoUrl(video_url)` | Live view slots (all apps) |
 | `PUT /api/playlist` | Choose videos: `{"front": "videos/uploads/...mp4", "left": null}` (null = that camera off). Each is processed first as that camera with the settings of now, then plays in the apps with its saved boxes | `put_playlist()` | `savePlaylist()` in `process.js` | "Save and play", "Use the 4 backup videos" |
 | `GET /api/videos/jobs` | All jobs (queued, running, done, failed) with progress and summary | `list_video_jobs()` | `loadJobs()` in `process.js` | "Processed videos" list; `server/tools/video_job_report.py` |
 | `GET /api/videos/jobs/{id}` | One job and its progress (0 to 1) | `get_video_job()` | `waitAndShow()` in `process.js` | Progress while a video is being checked |
@@ -142,6 +143,7 @@ Server function: `ws_viewer.py`. Used by `DrivingAssistantClient.open()` in `cli
 | Server → app | `settings` | Settings changed (by any app) |
 | Server → app | `incident_detected` / `incident` | An incident is being saved / is saved |
 | Server → app | `board` | A sign board was read (English or Urdu) and what to say |
+| Server → app | `playlist` | Each camera's processed video: state (`making_video`, `ready`...) and `video_url` to download and play |
 
 All box positions are 0 to 1 of the picture, so any screen size works. The apps draw the boxes and speak the warnings themselves.
 

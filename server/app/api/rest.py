@@ -343,6 +343,18 @@ async def put_playlist(request: Request, body: dict[str, Any]) -> dict:
     return rt.playlist_status()
 
 
+@router.get("/processed/{name}")
+def processed_video(request: Request, name: str):
+    """A finished processed video (boxes, warnings and sound burned in) for the apps to download
+    and play: the `video_url` of GET /api/playlist and the `playlist` message."""
+    import re
+
+    rt = _rt(request)
+    if not re.fullmatch(r"[0-9a-f]{16}\.mp4", name) or not rt.processed.path_for(name[:-4]).is_file():
+        raise _bad("NOT_FOUND", "no such processed video", 404)
+    return FileResponse(rt.processed.path_for(name[:-4]), media_type="video/mp4")
+
+
 # ---------------- whole video files (page /camera, app/core/video_jobs.py) ----------------
 def _safe_video_name(name: str, camera: str | None = None) -> str:
     """A safe file name for an uploaded video: letters, digits, dot, dash and underscore only.
