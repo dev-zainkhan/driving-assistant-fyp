@@ -395,6 +395,25 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "video_upload_max_mb": ("Video files", "Biggest upload", 50, 4000, 50),
 }
 
+# What the Advanced settings screen shows (2026-12-14, the team asked for a simple screen for drivers
+# who are not technical): a few plain options, in this order. Every other number in ADVANCED_UI keeps
+# its default and can still be changed with PATCH /api/settings (GET /api/settings/advanced?all=true
+# lists them all for the team). Name -> (group, title, plain description).
+SIMPLE_UI: dict[str, tuple[str, str, str]] = {
+    "show_all_cameras": ("Screen", "Always show every camera",
+                         "Show all four cameras all the time. Off: the side and back cameras stay dark until something is near."),
+    "show_far": ("Screen", "Show far things too", "Also draw boxes around things farther away than the warning distance."),
+    "voice_gap_s": ("Voice", "Pause between warnings", "Seconds of quiet between two spoken warnings."),
+    "voice_repeat_s": ("Voice", "Repeat the same warning after", "The same warning is not said again before this many seconds."),
+    "lane_check": ("Driving help", "Warn when changing lanes",
+                   "Tells you if a car is beside or behind you when you move into another lane."),
+    "lane_say_clear": ("Driving help", "Say when the lane is clear", "Also says \"left is clear\" when you change lanes safely."),
+    "night_enhance": ("Driving help", "Brighten dark roads", "Makes dark pictures brighter so cars and people are found at night."),
+    "incident_auto": ("Saved incidents", "Save by itself after a hard jolt",
+                      "When the car jolts hard (for example a crash), the last moments of every camera are saved."),
+    "record_seconds": ("Saved incidents", "Seconds saved", "How many seconds of every camera are saved for one incident."),
+}
+
 DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "driving_assistant.db"
 
 

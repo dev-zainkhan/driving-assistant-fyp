@@ -131,6 +131,9 @@ datasets, OCR models and the team's private notes), then commit and push there.
    video files are made once per chosen video, not per viewer.)
 5. All coordinates sent to apps are 0..1 of the picture.
 6. Every threshold is a setting (`models/schemas.py`, saved in SQLite `advanced_settings`), never a number in the rules.
+   The app's Advanced screen shows only a few plain options (`SIMPLE_UI` in `storage/db.py`, asked by the team on
+   2026-12-14 for drivers who are not technical); the other numbers have no screen: `GET /api/settings/advanced?all=true`
+   lists them and `PATCH /api/settings` changes them.
    **A changed default does NOT change an existing database**: add a migration in `storage/db.py` (see the
    `UPDATE advanced_settings ... WHERE value = <old default>` lines) when an old value must move.
 7. Layout never changes: front big in the centre, left, right and back around it; every camera always shows its

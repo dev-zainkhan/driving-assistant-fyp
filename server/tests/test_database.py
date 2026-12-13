@@ -196,7 +196,7 @@ def test_database_rows_and_advanced():
     with client() as c:
         tables = c.app.state.runtime.db.table_counts()
         assert tables["object_settings"] == 7
-        adv = c.get("/api/settings/advanced").json()
+        adv = c.get("/api/settings/advanced?all=true").json()
         hold = next(a for a in adv if a["name"] == "hold_seconds")
         assert hold["unit"] == "s" and "flicker" in hold["description"]
         json.dumps(adv)
@@ -226,9 +226,27 @@ def test_advanced_screen_data_and_reset():
 
     assert set(ADVANCED_UI) == set(ADVANCED)  # every tuning number is on the screen
     with client() as c:
-        rows = c.get("/api/settings/advanced").json()
+        rows = c.get("/api/settings/advanced?all=true").json()
         ttc = next(r for r in rows if r["name"] == "ttc_danger_s")
         assert ttc["group"] == "Cars ahead and behind" and ttc["default"] == 3.0 and ttc["min"] == 1
         assert c.patch("/api/settings", json={"ttc_danger_s": 99}).status_code == 400  # outside 1..8
+        assert c.patch("/api/settings", json={"ttc_danger_s": 4.5}).json()["ttc_danger_s"] == 4.5
+        assert c.post("/api/settings/advanced/reset").json()["ttc_danger_s"] == 3.0
+
+
+def test_advanced_screen_shows_only_the_simple_options():
+    """The app's Advanced screen lists only the few plain options (for drivers who are not technical)."""
+    from app.storage.db import ADVANCED_UI, SIMPLE_UI
+
+    assert set(SIMPLE_UI) <= set(ADVANCED_UI)  # each has a range for PATCH /api/settings
+    with client() as c:
+        rows = c.get("/api/settings/advanced").json()
+        assert [r["name"] for r in rows] == list(SIMPLE_UI)
+        assert len(rows) <= 10
+        lane = next(r for r in rows if r["name"] == "lane_check")
+        assert lane["group"] == "Driving help" and lane["title"] == "Warn when changing lanes" and lane["unit"] == "yes/no"
+        assert "ttc_danger_s" not in {r["name"] for r in rows}
+        assert len(c.get("/api/settings/advanced?all=true").json()) == len(ADVANCED_UI)
+        # a hidden number can still be changed by the team and is put back by Reset all
         assert c.patch("/api/settings", json={"ttc_danger_s": 4.5}).json()["ttc_danger_s"] == 4.5
         assert c.post("/api/settings/advanced/reset").json()["ttc_danger_s"] == 3.0

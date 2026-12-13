@@ -1,4 +1,5 @@
-// Settings > Advanced (for the team): every fine-tuning number, grouped, with its range.
+// Settings > Advanced: a few plain options (cameras on/off and the simple list from the server),
+// kept simple for drivers who are not technical.
 import 'package:flutter/material.dart';
 
 import '../client.dart';
@@ -12,7 +13,7 @@ num clampToStep(num value, num min, num max, num step) {
   return (snapped * 1000).round() / 1000;
 }
 
-/// Advanced settings: the team's fine-tuning numbers by group.
+/// Advanced settings: a few plain options by group.
 class AdvancedScreen extends StatefulWidget {
   const AdvancedScreen({super.key, required this.client});
   final DaClient client;
@@ -31,7 +32,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
     _load();
   }
 
-  /// Get the fine-tuning numbers from the server.
+  /// Get the options from GET /api/settings/advanced.
   Future<void> _load() async {
     try {
       final rows = await widget.client.getAdvancedSettings();
@@ -66,7 +67,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
                       onPressed: changed == 0
                           ? null
                           : () async {
-                              if (await guard(context, widget.client.resetAdvanced, done: 'All numbers are back to their defaults')) {
+                              if (await guard(context, widget.client.resetAdvanced, done: 'All options are back to how they came')) {
                                 await _load();
                               }
                             },
@@ -77,23 +78,17 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('For the team: fine-tuning numbers for testing with real road videos.',
+                      const Text('A few more choices. Changes are used at once.',
                           style: TextStyle(color: Colors.black54)),
                       SectionCard(title: 'Cameras', icon: Icons.photo_camera_outlined, children: [
                         for (final p in positions)
-                          _NumberRow(
-                            title: '${cameraNames[p]} camera',
-                            description: 'Detections per second, and whether this camera is checked at all',
-                            value: (s['det_fps'] as Map)[p] as num,
-                            unit: 'fps',
-                            min: 0,
-                            max: 30,
-                            step: 1,
-                            onSave: (v) => _save('det_fps', {...(s['det_fps'] as Map), p: v}),
-                            trailing: Switch(
-                              value: (s['camera_on'] as Map)[p] == true,
-                              onChanged: (on) => _save('camera_on', {...(s['camera_on'] as Map), p: on}),
-                            ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('Use the ${cameraNames[p]!.toLowerCase()} camera',
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: const Text('Off: this camera is not checked and gives no warnings'),
+                            value: (s['camera_on'] as Map)[p] == true,
+                            onChanged: (on) => _save('camera_on', {...(s['camera_on'] as Map), p: on}),
                           ),
                       ]),
                       for (final MapEntry(key: group, value: list) in groups.entries)
@@ -128,7 +123,7 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
   }
 }
 
-/// One fine-tuning number with a slider.
+/// One number option (typed, kept inside its range).
 class _NumberRow extends StatefulWidget {
   const _NumberRow({
     required this.title,
@@ -140,13 +135,11 @@ class _NumberRow extends StatefulWidget {
     required this.step,
     required this.onSave,
     this.defaultValue,
-    this.trailing,
   });
   final String title, description, unit;
   final num value, min, max, step;
   final num? defaultValue;
   final ValueChanged<num> onSave;
-  final Widget? trailing;
 
   @override
   State<_NumberRow> createState() => _NumberRowState();
@@ -207,7 +200,7 @@ class _NumberRowState extends State<_NumberRow> {
                       style: const TextStyle(fontSize: 11, color: Color(0xFFC2410C), fontWeight: FontWeight.w700)),
                 ),
             ]),
-            Text('${widget.description} · ${widget.min} to ${widget.max}',
+            Text(widget.description,
                 style: const TextStyle(color: Colors.black54, fontSize: 12)),
           ]),
         ),
@@ -223,7 +216,6 @@ class _NumberRowState extends State<_NumberRow> {
           ),
         ),
         SizedBox(width: 40, child: Text(' ${widget.unit}', style: const TextStyle(color: Colors.black54))),
-        if (widget.trailing != null) widget.trailing!,
       ]),
     );
   }

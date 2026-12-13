@@ -67,8 +67,9 @@ function NumberRow({ row, onSave }) {
 }
 
 /**
- * Settings > Advanced (for the team): every fine-tuning number from the database, grouped,
- * with its range and a plain description, so tuning on real road videos needs no code change.
+ * Settings > Advanced: a few plain options (cameras on/off, screen, voice, driving help, saved
+ * incidents) from GET /api/settings/advanced, grouped. Kept simple for drivers who are not technical;
+ * the team's fine-tuning numbers have no screen (GET /api/settings/advanced?all=true).
  */
 export function AdvancedPage({ da, go }) {
   const { client, settings, updateSettings } = da;
@@ -98,10 +99,10 @@ export function AdvancedPage({ da, go }) {
     flash("Saved");
   };
   const resetAll = async () => {
-    if (!window.confirm("Put every number on this page back to its default?")) return;
+    if (!window.confirm("Put every option back to how it came?")) return;
     await client.resetAdvanced();
     await load();
-    flash("All numbers are back to their defaults");
+    flash("All options are back to how they came");
   };
 
   if (!rows || !settings) return <div className="lp" />;
@@ -118,10 +119,7 @@ export function AdvancedPage({ da, go }) {
           </button>
         }
       />
-      <p className="lp-note adv-intro">
-        For the team: fine-tuning numbers for testing with real road videos. Changes are saved on the laptop
-        and used at once.
-      </p>
+      <p className="lp-note adv-intro">A few more choices. Changes are used at once.</p>
 
       <section className="lp-card adv-card">
         <h2>
@@ -130,29 +128,13 @@ export function AdvancedPage({ da, go }) {
         {POSITIONS.map((p) => (
           <div className="adv-row" key={p}>
             <span>
-              <b>{CAMERA_TITLE[p]} camera</b>
-              <small>Detections per second, and whether this camera is checked at all</small>
+              <b>Use the {CAMERA_TITLE[p].toLowerCase()} camera</b>
+              <small>Off: this camera is not checked and gives no warnings</small>
             </span>
-            <span className="adv-input">
-              <input
-                type="number"
-                min={0}
-                max={30}
-                step={1}
-                defaultValue={settings.det_fps[p]}
-                key={settings.det_fps[p]}
-                onBlur={(e) => {
-                  const v = clampToStep(Number(e.target.value) || 0, { min: 0, max: 30, step: 1 });
-                  if (v !== settings.det_fps[p]) save("det_fps", { ...settings.det_fps, [p]: v });
-                }}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              />
-              <span className="adv-unit">fps</span>
-              <Check
-                checked={settings.camera_on[p]}
-                onChange={(on) => save("camera_on", { ...settings.camera_on, [p]: on })}
-              />
-            </span>
+            <Check
+              checked={settings.camera_on[p]}
+              onChange={(on) => save("camera_on", { ...settings.camera_on, [p]: on })}
+            />
           </div>
         ))}
       </section>

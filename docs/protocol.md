@@ -184,14 +184,14 @@ Settings are stored in SQLite on the laptop. Every client sees the same values.
 | GET | `/api/settings` | | `Settings` |
 | PATCH | `/api/settings` | Part of `Settings`, nested, e.g. `{"volume": 0.6}` or `{"alerts": {"people": {"alert_at_m": 8}}}` | the full new `Settings` |
 | POST | `/api/settings/alerts/reset` | | `Settings` after "Reset to recommended" (slide 35) |
-| GET | `/api/settings/advanced` | | `[{"name", "group", "title", "value", "default", "min", "max", "step", "unit", "description"}]` fine-tuning numbers; PATCH refuses values outside min..max |
+| GET | `/api/settings/advanced` | `?all=true` (optional) | `[{"name", "group", "title", "value", "default", "min", "max", "step", "unit", "description"}]`: the few plain options of the Advanced screen (`SIMPLE_UI`, 2026-12-14); with `all=true` every fine-tuning number. PATCH refuses values outside min..max |
 | GET | `/api/incidents?limit=100` | | `{"count": 3, "incidents": [Incident]}` newest first, `warnings` left empty |
 | GET | `/api/incidents/{id}` | | `Incident` with `warnings` |
 | DELETE | `/api/incidents/{id}` | | `204`, also deletes its videos folder |
 | GET | `/api/incidents/{id}/video/{camera}` | | the camera's video file (WebM VP8, plays in browsers) |
 | GET | `/api/incidents/{id}/picture` | | front picture (JPEG) for the incident list |
 | POST | `/api/incidents` | `{"cause": "saved_by_driver"}` | `202 {"saving": true}`: saves the last `record_seconds` of every camera; an `incident` message follows when the videos are written. `409 NOT_SAVED` if nothing is recorded yet or one was saved within `incident_cooldown_s` |
-| POST | `/api/settings/advanced/reset` | | `Settings` with every fine-tuning number back to its default |
+| POST | `/api/settings/advanced/reset` | | `Settings` with every option and fine-tuning number back to its default |
 | POST | `/api/incidents/sample` | `{"cause": "sudden_brake"}` | DEMO ONLY: saves a sample incident from `videos/test/*.webm` and sends the `incident` message |
 
 PATCH errors (status 400): `UNKNOWN_SETTING`, `UNKNOWN_OBJECT`, `NOT_EDITABLE` (`model`, `device`), `INVALID_SETTING` (e.g. volume above 1, or an alert distance outside `min_m`..`max_m`).

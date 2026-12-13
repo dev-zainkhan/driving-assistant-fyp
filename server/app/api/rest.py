@@ -113,16 +113,21 @@ def reset_alerts(request: Request) -> dict:
 
 
 @router.get("/settings/advanced")
-def advanced_settings(request: Request) -> list[dict]:
-    """The fine-tuning numbers for the Advanced settings screen: value, default, range, unit,
-    group and a plain-English description."""
-    from app.storage.db import ADVANCED, ADVANCED_UI
+def advanced_settings(request: Request, all: bool = False) -> list[dict]:
+    """GET /api/settings/advanced: the options of the Advanced settings screen (a few plain ones,
+    SIMPLE_UI) with value, default, range, unit, group and description. ?all=true lists every
+    fine-tuning number instead (for the team; no app screen shows them)."""
+    from app.storage.db import ADVANCED, ADVANCED_UI, SIMPLE_UI
 
     s = _rt(request).settings
     d = Settings()
     out = []
-    for name, (group, title, lo, hi, step) in ADVANCED_UI.items():
+    names = ADVANCED_UI if all else SIMPLE_UI
+    for name in names:
+        group, title, lo, hi, step = ADVANCED_UI[name]
         unit, desc = ADVANCED[name]
+        if not all:
+            group, title, desc = SIMPLE_UI[name]
         out.append({"name": name, "group": group, "title": title, "value": getattr(s, name), "default": getattr(d, name),
                     "min": lo, "max": hi, "step": step, "unit": unit, "description": desc})
     return out

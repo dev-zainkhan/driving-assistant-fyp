@@ -17,7 +17,8 @@ export function groupRows(rows) {
   return groups;
 }
 
-/** Advanced settings: every tuning number, grouped as the server lists them. */
+/** Advanced settings: a few plain options (cameras on/off and the simple list from GET
+ * /api/settings/advanced), kept simple for drivers who are not technical. */
 export function AdvancedScreen({ da, go }) {
   const { client, settings, updateSettings } = da;
   const [rows, setRows] = useState(null);
@@ -47,25 +48,18 @@ export function AdvancedScreen({ da, go }) {
       onBack={() => go("settings")}
       right={<Button label="Reset all" kind="outline" onPress={reset} />}
     >
-      <Note>For the team: changes are used at once by the laptop. Grey text = what it does.</Note>
+      <Note>A few more choices. Changes are used at once.</Note>
       {msg ? <Note bad>{msg}</Note> : null}
       {settings ? (
         <Card title="Cameras">
           {["front", "left", "right", "back"].map((p) => (
-            <View key={p}>
-              <SwitchRow
-                label={`${p[0].toUpperCase()}${p.slice(1)} camera checked`}
-                value={settings.camera_on?.[p]}
-                onChange={(v) => updateSettings({ camera_on: { [p]: v } })}
-              />
-              <Stepper
-                label="Detections per second"
-                value={settings.det_fps?.[p] ?? 0}
-                min={0}
-                max={30}
-                onChange={(v) => updateSettings({ det_fps: { [p]: v } })}
-              />
-            </View>
+            <SwitchRow
+              key={p}
+              label={`Use the ${p} camera`}
+              hint="Off: this camera is not checked and gives no warnings"
+              value={settings.camera_on?.[p]}
+              onChange={(v) => updateSettings({ camera_on: { [p]: v } })}
+            />
           ))}
         </Card>
       ) : null}
@@ -92,7 +86,7 @@ export function AdvancedScreen({ da, go }) {
                 format={(v) => `${v}${r.unit ? ` ${r.unit}` : ""}`}
                 onChange={(v) => save(r.name, v)}
               />
-            ),
+            )
           )}
         </Card>
       ))}
