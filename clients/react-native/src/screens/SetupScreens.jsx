@@ -1,6 +1,15 @@
-import { powerWarning } from "@da/client";
+import { powerWarning, processingPageUrl } from "@da/client";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Button, Card, Note, Page, Tile, s as ui } from "../components/ui";
 import { missingCameras, missingText } from "../logic";
 import { C } from "../theme";
@@ -14,9 +23,21 @@ import { say } from "../voice";
 export function StartScreen({ initialServer, onStart }) {
   const [server, setServer] = useState(initialServer);
   const [bad, setBad] = useState(false);
+  const [opened, setOpened] = useState(null); // the video processing page we opened
   const { width, height } = useWindowDimensions();
   const wide = width > height;
   const start = () => {
+    // "<laptop>:8000/camera": give whole videos to the server (checked fully, then shown) in
+    // the phone's browser, where choosing video files works.
+    const typed = (server ?? "").trim().replace(/\/+$/, "");
+    if (/\/camera$/i.test(typed)) {
+      const host = cleanServerAddress(typed.replace(/\/camera$/i, ""));
+      if (!host) return setBad(true);
+      const page = processingPageUrl(`${host}/camera`);
+      setOpened(page);
+      Linking.openURL(page).catch(() => setBad(true));
+      return;
+    }
     const address = cleanServerAddress(server);
     // Android's WebSocket throws (and closes the app) on an address it can't read, so check first.
     if (!address) return setBad(true);
@@ -40,6 +61,7 @@ export function StartScreen({ initialServer, onStart }) {
           onChangeText={(t) => {
             setServer(t);
             setBad(false);
+            setOpened(null);
           }}
           onSubmitEditing={start}
           returnKeyType="go"
@@ -52,8 +74,13 @@ export function StartScreen({ initialServer, onStart }) {
         />
         {bad ? (
           <Note bad>Type the address like 192.168.1.10:8000 (numbers, dots and the port).</Note>
+        ) : opened ? (
+          <Note>Opened the video processing page in the browser: {opened}</Note>
         ) : (
-          <Note>The laptop's address on the same Wi-Fi, shown when the server starts.</Note>
+          <Note>
+            The laptop's address on the same Wi-Fi, shown when the server starts. Add /camera to give whole
+            videos to process.
+          </Note>
         )}
         <Button label="Start Driving Assistant" disabled={!server.trim()} onPress={start} />
       </Card>
@@ -304,8 +331,8 @@ export function CameraNotFoundScreen({ da, go, missing }) {
       {help ? (
         <Card>
           <Note>
-            On each phone: same Wi-Fi as the laptop, open http://&lt;laptop-ip&gt;:8000/camera in the browser,
-            choose the position and a video, press Play. Or use Backup mode in Settings.
+            On each phone: same Wi-Fi as the laptop, open http://&lt;laptop-ip&gt;:8000/camera/live.html in
+            the browser, choose the position and a video, press Play. Or use Backup mode in Settings.
           </Note>
         </Card>
       ) : null}

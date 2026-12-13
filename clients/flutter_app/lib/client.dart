@@ -14,6 +14,17 @@ String normaliseBaseUrl(String base) {
   return b;
 }
 
+/// The server's video processing page when the typed address ends with /camera, else null.
+/// "192.168.1.2:8000/camera" -> "http://192.168.1.2:8000/camera/" (videos given there are checked
+/// fully on the server first, then shown; docs/protocol.md section 9). Same as clients/shared.
+String? processingPageUrl(String address) {
+  final a = address.trim().replaceAll(RegExp(r'/+$'), '');
+  final cam = RegExp(r'/camera$', caseSensitive: false);
+  if (!cam.hasMatch(a)) return null;
+  final host = a.replaceFirst(cam, '');
+  return host.isEmpty ? null : '${normaliseBaseUrl(host)}/camera/';
+}
+
 class ApiError implements Exception {
   ApiError(this.message);
   final String message;

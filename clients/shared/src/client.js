@@ -9,6 +9,20 @@ export function normaliseBaseUrl(base) {
   return b;
 }
 
+/**
+ * The server's video processing page when the typed address ends with /camera, else null.
+ * "192.168.1.2:8000/camera" -> "http://192.168.1.2:8000/camera/" (videos given there are checked
+ * fully on the server first, then shown; see docs/protocol.md section 9).
+ * @param {string} address
+ * @returns {string | null}
+ */
+export function processingPageUrl(address) {
+  const a = (address ?? "").trim().replace(/\/+$/, "");
+  if (!/\/camera$/i.test(a)) return null;
+  const host = a.replace(/\/camera$/i, "");
+  return host ? normaliseBaseUrl(host) + "/camera/" : null;
+}
+
 export function wsUrl(base, path) {
   return normaliseBaseUrl(base).replace(/^http/i, "ws") + path;
 }

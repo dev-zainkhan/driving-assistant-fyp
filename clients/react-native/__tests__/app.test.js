@@ -7,7 +7,7 @@ import App, { BACK, ErrorBoundary } from "../App";
 import { LiveView } from "../src/components/LiveView";
 import { jpegDataUri, slotBoxes, slotRoad } from "../src/frames";
 import { autoPick } from "../src/screens/SettingsScreens";
-import { VisionTypeScreen, cleanServerAddress } from "../src/screens/SetupScreens";
+import { StartScreen, VisionTypeScreen, cleanServerAddress } from "../src/screens/SetupScreens";
 import { groupRows } from "../src/screens/TuningScreens";
 
 const texts = (root) =>
@@ -121,6 +121,27 @@ describe("server address", () => {
     });
     spy.mockRestore();
     expect(texts(root.root)).toContain("bad screen");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("start screen with /camera", () => {
+  it("opens the video processing page in the browser instead of connecting", async () => {
+    const { Linking } = require("react-native");
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const onStart = jest.fn();
+    let root;
+    await act(async () => {
+      root = create(<StartScreen initialServer="192.168.1.2:8000/camera/" onStart={onStart} />);
+    });
+    const button = root.root.findAll(
+      (n) => n.props.label === "Start Driving Assistant" && n.props.onPress,
+    )[0];
+    await act(async () => button.props.onPress());
+    expect(open).toHaveBeenCalledWith("http://192.168.1.2:8000/camera/");
+    expect(onStart).not.toHaveBeenCalled();
+    expect(texts(root.root)).toContain("Opened the video processing page");
+    open.mockRestore();
     await act(async () => root.unmount());
   });
 });

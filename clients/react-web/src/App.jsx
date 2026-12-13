@@ -1,3 +1,4 @@
+import { processingPageUrl } from "@da/client";
 import { useCallback, useState } from "react";
 import { LiveView } from "./components/LiveView";
 import { StartScreen } from "./components/StartScreen";
@@ -50,6 +51,8 @@ export default function App() {
       <StartScreen
         initialServer={defaultServer()}
         onStart={(s) => {
+          const page = processingPageUrl(s); // "<laptop>:8000/camera": process whole videos instead
+          if (page) return void (window.location.href = page);
           try {
             localStorage.setItem(STORAGE_KEY, s);
           } catch {

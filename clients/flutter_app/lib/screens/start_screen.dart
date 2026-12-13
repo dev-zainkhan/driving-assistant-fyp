@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../client.dart' show processingPageUrl;
 
 import '../session.dart';
 import '../theme.dart';
@@ -24,6 +27,17 @@ class _StartScreenState extends State<StartScreen> {
   Future<void> _start() async {
     final server = _server.text.trim();
     if (server.isEmpty) return;
+    // "<laptop>:8000/camera": give whole videos to the server (checked fully, then shown) in the
+    // phone's browser, where choosing video files works.
+    final page = processingPageUrl(server);
+    if (page != null) {
+      final ok = await launchUrl(Uri.parse(page), mode: LaunchMode.externalApplication);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(ok ? 'Opened the video processing page: $page' : 'Could not open $page')));
+      }
+      return;
+    }
     await rememberServer(server);
     final session = Session(server)..start();
     final firstTime = !await setupDone();
@@ -67,7 +81,7 @@ class _StartScreenState extends State<StartScreen> {
                     decoration: InputDecoration(
                       labelText: 'Server address',
                       labelStyle: const TextStyle(color: Colors.white54),
-                      helperText: 'USB: localhost:8000 (adb reverse) · Wi-Fi: <laptop-ip>:8000',
+                      helperText: 'USB: localhost:8000 (adb reverse) · Wi-Fi: <laptop-ip>:8000 · add /camera to process videos',
                       helperStyle: const TextStyle(color: Colors.white38),
                       filled: true,
                       fillColor: const Color(0xFF1A1D22),

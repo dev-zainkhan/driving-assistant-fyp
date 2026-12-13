@@ -45,6 +45,11 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Open the server's video processing page in the browser (url_launcher). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="http"/>
+        </intent>
         <!-- Text to speech engine, for the spoken warnings (flutter_tts). -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>

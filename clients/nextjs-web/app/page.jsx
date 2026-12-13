@@ -1,5 +1,6 @@
 "use client";
 // "/" : Start screen (slide 5), then the live view with the four cameras (slides 16-30).
+import { processingPageUrl } from "@da/client";
 import { LiveView } from "../src/components/LiveView";
 import { StartScreen } from "../src/components/StartScreen";
 import { defaultServer, firstPageAfterStart, rememberServer, useDA, useGo } from "../src/DAProvider";
@@ -13,6 +14,8 @@ export default function HomePage() {
       <StartScreen
         initialServer={defaultServer()}
         onStart={(s) => {
+          const page = processingPageUrl(s); // "<laptop>:8000/camera": process whole videos instead
+          if (page) return void (window.location.href = page);
           rememberServer(s);
           setServer(s);
           go(firstPageAfterStart()); // first time: vision type, later: system check

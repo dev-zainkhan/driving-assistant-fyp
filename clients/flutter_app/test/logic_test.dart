@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:driving_assistant/client.dart' show processingPageUrl;
 import 'package:driving_assistant/protocol.dart';
 import 'package:driving_assistant/screens/advanced_screen.dart';
 import 'package:driving_assistant/screens/lane_setup_screen.dart';
@@ -11,6 +12,14 @@ Uint8List fromHex(String hex) =>
     Uint8List.fromList([for (var i = 0; i < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)]);
 
 void main() {
+  test('an address ending in /camera opens the video processing page', () {
+    expect(processingPageUrl('192.168.1.2:8000/camera'), 'http://192.168.1.2:8000/camera/');
+    expect(processingPageUrl(' http://192.168.1.2:8000/Camera/ '), 'http://192.168.1.2:8000/camera/');
+    expect(processingPageUrl('192.168.1.2:8000'), isNull);
+    expect(processingPageUrl('192.168.1.2:8000/cameras'), isNull);
+    expect(processingPageUrl('/camera'), isNull);
+  });
+
   test('parses the viewer frame fixture from docs/protocol.md', () {
     final f = parseViewerFrame(fromHex('01010200070000000000000000428f4000000000004c8f404a504547'));
     expect(f.camera, 'right');

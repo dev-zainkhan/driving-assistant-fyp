@@ -112,7 +112,7 @@ function renderJobs() {
   }
 }
 
-async function startJob(path) {
+async function startJob(path, show = true) {
   try {
     const job = await api("/api/videos/jobs", {
       method: "POST",
@@ -120,6 +120,7 @@ async function startJob(path) {
       body: JSON.stringify({ path }),
     });
     await loadJobs();
+    if (!show) return;
     if (job.status === "done") showResult(job.id); // processed before: show it at once
     else waitAndShow(job.id);
   } catch (e) {
@@ -139,36 +140,56 @@ function waitAndShow(id) {
 }
 
 // ---------------- upload ----------------
+// Several videos can be chosen: they are uploaded one after the other and each is queued for
+// processing as soon as it is on the server (the server checks them one by one).
 $("file").addEventListener("change", () => {
-  const file = $("file").files[0];
-  if (!file) return;
+  const files = [...$("file").files];
+  $("file").value = "";
+  if (files.length) uploadAll(files);
+});
+
+async function uploadAll(files) {
   $("upload").hidden = false;
-  $("uploadText").textContent = `Uploading ${file.name} (${(file.size / 1e6).toFixed(1)} MB)…`;
-  $("uploadBar").style.width = "0%";
-  const xhr = new XMLHttpRequest();
-  xhr.open("PUT", `/api/videos/upload?name=${encodeURIComponent(file.name)}`);
-  xhr.upload.onprogress = (e) => {
-    if (e.lengthComputable) $("uploadBar").style.width = `${Math.round((e.loaded / e.total) * 100)}%`;
-  };
-  xhr.onload = () => {
-    let body = {};
+  let done = 0;
+  for (const [i, file] of files.entries()) {
+    const which = files.length > 1 ? ` (${i + 1} of ${files.length})` : "";
+    $("uploadText").textContent = `Uploading ${file.name}${which}, ${(file.size / 1e6).toFixed(1)} MB…`;
+    $("uploadBar").style.width = "0%";
     try {
-      body = JSON.parse(xhr.responseText);
-    } catch {
-      /* not JSON */
-    }
-    if (xhr.status !== 201) {
-      $("uploadText").textContent = `Upload failed: ${body?.error?.message || xhr.status}`;
+      const body = await uploadOne(file);
+      done++;
+      await startJob(body.path, files.length === 1);
+    } catch (e) {
+      $("uploadText").textContent = `Upload of ${file.name} failed: ${e.message}`;
       return;
     }
-    $("uploadText").textContent = `Uploaded ${file.name}. The server is processing it…`;
-    $("file").value = "";
-    loadServerVideos();
-    startJob(body.path);
-  };
-  xhr.onerror = () => ($("uploadText").textContent = "Upload failed: the server could not be reached.");
-  xhr.send(file);
-});
+  }
+  $("uploadText").textContent =
+    `Uploaded ${done} video${done === 1 ? "" : "s"}. The server processes them one by one; see "Processed videos".`;
+  loadServerVideos();
+}
+
+function uploadOne(file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", `/api/videos/upload?name=${encodeURIComponent(file.name)}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) $("uploadBar").style.width = `${Math.round((e.loaded / e.total) * 100)}%`;
+    };
+    xhr.onload = () => {
+      let body = {};
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status === 201) resolve(body);
+      else reject(new Error(body?.error?.message || `server said ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error("the server could not be reached"));
+    xhr.send(file);
+  });
+}
 
 // ---------------- result player ----------------
 async function showResult(id) {

@@ -183,8 +183,9 @@ export function CameraNotFoundPage({ da, go, missing }) {
         {powerWarning(power) && <p className="lp-bad-text">{powerWarning(power)}</p>}
         {help && (
           <div className="setup-help">
-            On the phone: same Wi-Fi as the laptop, open <code>http://&lt;laptop-ip&gt;:8000/camera</code>,
-            choose the position and a video, press Play. Or use Backup mode in Settings.
+            On the phone: same Wi-Fi as the laptop, open{" "}
+            <code>http://&lt;laptop-ip&gt;:8000/camera/live.html</code>, choose the position and a video,
+            press Play. Or use Backup mode in Settings.
           </div>
         )}
         <div className="lp-spacer" />

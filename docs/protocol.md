@@ -161,14 +161,15 @@ Each sample is `[t_ms, ax, ay, az, gx, gy, gz]`: `t_ms` on the same clock as `ca
 | GET | `/api/incidents/{id}/picture` | 2 | Front picture (was planned as `snapshot.jpg`) | JPEG |
 | GET | `/api/incidents/{id}/video/{camera}` | 2 | One camera's video (was planned as `clip.mp4`) | WebM (VP8) |
 | DELETE | `/api/incidents/{id}` | 2 | Delete incident | `204` |
-| GET | `/camera` | 1 | Camera node web page (static) | HTML |
+| GET | `/camera` | demo | Video processing page: give videos (several at once), each is checked fully, then played with the results. An app's server box with `<address>/camera` opens it in the browser | HTML |
+| GET | `/camera/live.html` | 1 | Live camera node web page (static) | HTML |
 | PUT | `/api/videos/upload?name=clip.mp4` | demo | Upload a whole video; the body is the raw file (section 9) | `201 {"path":"videos/uploads/2026-12-13_140909_clip.mp4","name","size_mb"}` |
 | POST | `/api/videos/jobs` | demo | Process a video from `videos/`: `{"path":"videos/demo/road_1.mp4"}` | `202` `VideoJob` |
 | GET | `/api/videos/jobs` | demo | All jobs, newest first, and the detector state | `{"detector":"ready","jobs":[VideoJob]}` |
 | GET | `/api/videos/jobs/{id}` | demo | One job (progress 0..1) | `VideoJob` |
 | GET | `/api/videos/jobs/{id}/result` | demo | Boxes and warnings per checked picture, English summary | `VideoResult` (404 until done) |
 | GET | `/api/videos/file?path=videos/...` | demo | The video file, with Range support for seeking | video |
-| GET | `/camera/process.html` | demo | Upload / pick a video, then play it with the results (linked from `/camera`) | HTML |
+| GET | `/camera/process.html` | demo | Old link: goes to `/camera` | HTML |
 
 Errors use one shape: `{"error": {"code": "NOT_FOUND", "message": "incident inc_0099 not found"}}`. CORS allows all origins because everything runs on a private LAN.
 
@@ -300,3 +301,4 @@ Live, every picture travels from a phone over Wi-Fi, so a demo shows only a few 
 - `VideoJob`: `{"id", "path", "name", "status": "queued" | "running" | "done" | "failed", "progress": 0..1, "error", "duration_s", "processing_s", "summary"}`. The same file with the same settings is not checked twice: results are kept in `server/data/video_jobs/<key>.json` (also after a restart).
 - `VideoResult`: `{"name", "path", "fps", "width", "height", "duration_s", "summary": {"headline", "counts": {"car": 12}, "warnings", "urgent", "lines": ["Video: ...", "Seen: 12 cars, 3 people.", "Warnings: ...", "0:12  URGENT: Car ahead, 5 m"]}, "events": [{"t": 12.3, "level": "danger", "text": "Car ahead, 5 m"}], "frames": [{"t": 0.1, "objects": [{"id", "cls", "conf", "box", "distance_m", "level", "state", "label"}], "warning": {"level", "text"}, "road": [[[x, y], ...]] | null}]}`. Times are seconds of video; boxes are 0..1. An event is a warning starting or changing level. An object counts in `counts` once shown in 3 checked pictures.
 - The video is never re-encoded: the page plays the original file and draws the boxes on a canvas, moving each box smoothly between two checked pictures (same `id`).
+- Two demo modes. **Live:** server videos play as the cameras (`POST /api/sources/files`, or `start_test_server.bat`) and the apps show boxes as they play, at live speed. **Processed:** on `/camera` (or `<address>/camera` typed in an app's server box, which opens the phone's browser) videos are given, checked fully one by one (a queue: the inference thread does one job at a time), then played with the boxes, road area, warnings and the report.
