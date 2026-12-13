@@ -162,6 +162,13 @@ Each sample is `[t_ms, ax, ay, az, gx, gy, gz]`: `t_ms` on the same clock as `ca
 | GET | `/api/incidents/{id}/video/{camera}` | 2 | One camera's video (was planned as `clip.mp4`) | WebM (VP8) |
 | DELETE | `/api/incidents/{id}` | 2 | Delete incident | `204` |
 | GET | `/camera` | 1 | Camera node web page (static) | HTML |
+| PUT | `/api/videos/upload?name=clip.mp4` | demo | Upload a whole video; the body is the raw file (section 9) | `201 {"path":"videos/uploads/2026-12-13_140909_clip.mp4","name","size_mb"}` |
+| POST | `/api/videos/jobs` | demo | Process a video from `videos/`: `{"path":"videos/demo/road_1.mp4"}` | `202` `VideoJob` |
+| GET | `/api/videos/jobs` | demo | All jobs, newest first, and the detector state | `{"detector":"ready","jobs":[VideoJob]}` |
+| GET | `/api/videos/jobs/{id}` | demo | One job (progress 0..1) | `VideoJob` |
+| GET | `/api/videos/jobs/{id}/result` | demo | Boxes and warnings per checked picture, English summary | `VideoResult` (404 until done) |
+| GET | `/api/videos/file?path=videos/...` | demo | The video file, with Range support for seeking | video |
+| GET | `/camera/process.html` | demo | Upload / pick a video, then play it with the results (linked from `/camera`) | HTML |
 
 Errors use one shape: `{"error": {"code": "NOT_FOUND", "message": "incident inc_0099 not found"}}`. CORS allows all origins because everything runs on a private LAN.
 
@@ -284,3 +291,12 @@ Still protocol v1 (new optional fields, values and one new message).
   - Changed 2026-12-09 (still v1): people on the front and back cameras are now checked against the road model's road too (before, only vehicles were; people used only the Lane setup area, so a person crossing 6 m ahead with feet just above that area stayed "none" and was not even drawn). People get a smaller window around their feet, so someone on the footpath beside the road does not count: new Advanced settings `people_road_side` (default 0.01) and `people_road_below` (default 0.02), group "Road area". Without a fresh road result the Lane setup area decides, as before.
   - New warning codes (front camera): `POTHOLE` (orange within the potholes alert distance, yellow farther), `SPEED_BREAKER` (yellow), `ROAD_SIGN` (new level use: `"info"`, blue, text = the sign's label). Camera warning `level` can now be `"info"` when only a road sign is active.
   - Apps: blue banner for road signs and speed breakers (both together like slide 28), warning pill for potholes; road information (STOP_SIGN, ROAD_SIGN, SPEED_BREAKER, POTHOLE, YELLOW_LIGHT) is spoken once when it appears even when not orange.
+
+## 9. Whole video files for demos (2026-12-13, branch `video-processing`, still protocol v1)
+
+Live, every picture travels from a phone over Wi-Fi, so a demo shows only a few results per second. Here a whole video file is checked on the server instead (`server/app/core/video_jobs.py`): uploaded from a phone (`PUT /api/videos/upload`, saved in `videos/uploads/`) or already in `videos/`.
+- The inference thread works on it only when no live picture is waiting, so live cameras keep priority. It checks `video_job_fps` pictures per second of video (default 10) at the GPU's own speed (about 25-35 s for a 1-minute video on the GTX 1070), up to `video_job_max_s` (default 600). Uploads are limited to `video_upload_max_mb` (default 500). These three are Advanced settings, group "Video files".
+- The video is treated as the front camera: same models (COCO + our road objects model + road model), night vision, merge, ignore region, tracker and warning rules. Sign board reading (OCR), the lane change check and sudden brake / hard jolt are not run for video files.
+- `VideoJob`: `{"id", "path", "name", "status": "queued" | "running" | "done" | "failed", "progress": 0..1, "error", "duration_s", "processing_s", "summary"}`. The same file with the same settings is not checked twice: results are kept in `server/data/video_jobs/<key>.json` (also after a restart).
+- `VideoResult`: `{"name", "path", "fps", "width", "height", "duration_s", "summary": {"headline", "counts": {"car": 12}, "warnings", "urgent", "lines": ["Video: ...", "Seen: 12 cars, 3 people.", "Warnings: ...", "0:12  URGENT: Car ahead, 5 m"]}, "events": [{"t": 12.3, "level": "danger", "text": "Car ahead, 5 m"}], "frames": [{"t": 0.1, "objects": [{"id", "cls", "conf", "box", "distance_m", "level", "state", "label"}], "warning": {"level", "text"}, "road": [[[x, y], ...]] | null}]}`. Times are seconds of video; boxes are 0..1. An event is a warning starting or changing level. An object counts in `counts` once shown in 3 checked pictures.
+- The video is never re-encoded: the page plays the original file and draws the boxes on a canvas, moving each box smoothly between two checked pictures (same `id`).

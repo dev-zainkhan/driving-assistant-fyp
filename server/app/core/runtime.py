@@ -142,6 +142,11 @@ class Runtime:
         from app.core.recorder import IncidentRecorder
 
         self.recorder = IncidentRecorder(self, INCIDENTS_DIR)
+        from app.config import REPO_DIR, VIDEO_JOBS_DIR
+        from app.core.video_jobs import VideoJobs
+
+        # Whole video files checked at the detector's own speed (the inference thread does the work).
+        self.video_jobs = VideoJobs(lambda: self.settings, REPO_DIR, VIDEO_JOBS_DIR)
 
     # ---------------- lifecycle ----------------
     async def start(self) -> None:

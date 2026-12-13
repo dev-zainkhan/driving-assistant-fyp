@@ -258,6 +258,9 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "stream_fps": ("fps", "Frames per second the phones send"),
     "stream_width": ("px", "Width of the frames the phones send"),
     "stream_height": ("px", "Height of the frames the phones send"),
+    "video_job_fps": ("fps", "Pictures checked per second of video when a whole video file is processed"),
+    "video_job_max_s": ("s", "A longer video file is only processed up to this point"),
+    "video_upload_max_mb": ("MB", "Biggest video file a phone may upload"),
 }
 
 # How the Advanced settings screen shows each number: group, short title, min, max, step.
@@ -379,6 +382,9 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "stream_fps": ("Phone stream", "Frames per second", 5, 30, 1),
     "stream_width": ("Phone stream", "Frame width", 320, 1280, 16),
     "stream_height": ("Phone stream", "Frame height", 180, 720, 9),
+    "video_job_fps": ("Video files", "Pictures checked per second of video", 1, 30, 1),
+    "video_job_max_s": ("Video files", "Longest video processed", 30, 3600, 30),
+    "video_upload_max_mb": ("Video files", "Biggest upload", 50, 4000, 50),
 }
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "driving_assistant.db"

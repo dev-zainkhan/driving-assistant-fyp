@@ -19,6 +19,7 @@ Read these two files before you do anything:
 - Explain things in simple English. The user may write in Roman Urdu.
 
 - **React Native (2026-12-12):** `clients/react-native` is a React Native CLI app (JavaScript, no TypeScript, owner Bilal in DESIGN.md). It uses `clients/shared` via Metro and a copy of `react-web/src/logic.js`: when React's logic changes, copy it there too. See its README.
+- **Whole video files for demos (2026-12-13, git branch `video-processing`, not on `main`):** `/camera/process.html` (linked from `/camera`) uploads a video from the phone or picks one in `videos/`; `server/app/core/video_jobs.py` checks it in the inference thread when no live picture waits, then the page plays the original video with the saved boxes and an English report. See `docs/protocol.md` section 9.
 - **Next.js is in step with React (2026-11-22):** the React screens were copied into `clients/nextjs-web/src` again (React `pages/` = Next.js `screens/`) and the routes `/settings/lane` and `/settings/advanced` were added. React stays the main app: build new screens in React first, then copy the changed files into Next.js and add a route in `app/` plus `ROUTES` in `src/DAProvider.jsx`.
 
 ## Hard rules for the code

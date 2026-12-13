@@ -1,0 +1,312 @@
+// Process a whole video on the server, then play it with the saved boxes and warnings.
+// REST: PUT /api/videos/upload, POST/GET /api/videos/jobs, GET /api/videos/jobs/{id}/result,
+// GET /api/videos/file (docs/protocol.md section 2). The video is never re-encoded: the boxes are
+// drawn here on a canvas over the original video.
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const COLORS = { none: "#ffffff", caution: "#facc15", danger: "#fb923c", info: "#3b82f6" };
+const LIGHTS = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
+const INFO_CLASSES = new Set(["stop sign", "road sign", "sign board"]);
+let jobs = [];
+let pollTimer = null;
+let result = null; // the result being shown
+let resultJobId = null;
+
+async function api(path, options = {}) {
+  const r = await fetch(path, options);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error?.message || `server said ${r.status}`);
+  return body;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+function clock(t) {
+  t = Math.max(0, Math.round(t));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+// ---------------- lists ----------------
+async function loadServerVideos() {
+  const box = $("serverVideos");
+  try {
+    const { videos } = await api("/api/sources/videos");
+    box.replaceChildren();
+    if (!videos.length) box.append(el("div", { class: "muted" }, "No videos in the server's videos folder."));
+    for (const v of videos) {
+      box.append(
+        el(
+          "div",
+          { class: "item" },
+          el("div", { class: "grow" }, el("div", { class: "name" }, v.name), el("div", { class: "muted" }, `${v.path} · ${v.size_mb} MB`)),
+          el("button", { class: "small", onclick: () => startJob(v.path) }, "Process"),
+        ),
+      );
+    }
+  } catch (e) {
+    box.replaceChildren(el("div", { class: "error" }, `Could not list the videos: ${e.message}`));
+  }
+}
+
+async function loadJobs() {
+  try {
+    const body = await api("/api/videos/jobs");
+    jobs = body.jobs;
+    const note = $("detector");
+    note.hidden = body.detector === "ready";
+    note.textContent =
+      body.detector === "loading"
+        ? "The server is still loading its models. Videos will be processed in a moment."
+        : `The detector is ${body.detector}: videos cannot be processed now.`;
+    renderJobs();
+    const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
+    clearTimeout(pollTimer);
+    if (busy || body.detector !== "ready") pollTimer = setTimeout(loadJobs, 1000);
+  } catch (e) {
+    $("jobs").replaceChildren(el("div", { class: "error" }, `Could not reach the server: ${e.message}`));
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(loadJobs, 3000);
+  }
+}
+
+function renderJobs() {
+  const box = $("jobs");
+  box.replaceChildren();
+  if (!jobs.length) box.append(el("div", { class: "muted" }, "None yet."));
+  for (const j of jobs) {
+    const status =
+      j.status === "done"
+        ? `Done in ${j.processing_s ?? "?"} s · ${j.summary?.headline ?? ""}`
+        : j.status === "running"
+          ? `Processing… ${Math.round(j.progress * 100)}%`
+          : j.status === "queued"
+            ? "Waiting…"
+            : "Failed";
+    const bar = el("div", { class: "bar" }, el("div"));
+    bar.firstChild.style.width = `${Math.round(j.progress * 100)}%`;
+    box.append(
+      el(
+        "div",
+        { class: "item" },
+        el(
+          "div",
+          { class: "grow" },
+          el("div", { class: "name" }, j.name),
+          el("div", { class: "muted" }, status),
+          j.status === "running" || j.status === "queued" ? bar : null,
+          j.error ? el("div", { class: "error" }, j.error) : null,
+        ),
+        j.status === "done" ? el("button", { class: "small", onclick: () => showResult(j.id) }, "Show") : null,
+      ),
+    );
+  }
+}
+
+async function startJob(path) {
+  try {
+    const job = await api("/api/videos/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    await loadJobs();
+    if (job.status === "done") showResult(job.id); // processed before: show it at once
+    else waitAndShow(job.id);
+  } catch (e) {
+    alert(`Could not start: ${e.message}`);
+  }
+}
+
+/** Open the result by itself once this job is done. */
+function waitAndShow(id) {
+  const check = () => {
+    const j = jobs.find((x) => x.id === id);
+    if (j?.status === "done") return showResult(id);
+    if (j?.status === "failed") return;
+    setTimeout(check, 1000);
+  };
+  setTimeout(check, 1000);
+}
+
+// ---------------- upload ----------------
+$("file").addEventListener("change", () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("upload").hidden = false;
+  $("uploadText").textContent = `Uploading ${file.name} (${(file.size / 1e6).toFixed(1)} MB)…`;
+  $("uploadBar").style.width = "0%";
+  const xhr = new XMLHttpRequest();
+  xhr.open("PUT", `/api/videos/upload?name=${encodeURIComponent(file.name)}`);
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) $("uploadBar").style.width = `${Math.round((e.loaded / e.total) * 100)}%`;
+  };
+  xhr.onload = () => {
+    let body = {};
+    try {
+      body = JSON.parse(xhr.responseText);
+    } catch {
+      /* not JSON */
+    }
+    if (xhr.status !== 201) {
+      $("uploadText").textContent = `Upload failed: ${body?.error?.message || xhr.status}`;
+      return;
+    }
+    $("uploadText").textContent = `Uploaded ${file.name}. The server is processing it…`;
+    $("file").value = "";
+    loadServerVideos();
+    startJob(body.path);
+  };
+  xhr.onerror = () => ($("uploadText").textContent = "Upload failed: the server could not be reached.");
+  xhr.send(file);
+});
+
+// ---------------- result player ----------------
+async function showResult(id) {
+  try {
+    result = await api(`/api/videos/jobs/${id}/result`);
+  } catch (e) {
+    alert(`Could not load the result: ${e.message}`);
+    return;
+  }
+  resultJobId = id;
+  $("resultView").hidden = false;
+  $("resultName").textContent = result.name;
+  const v = $("video");
+  v.src = `/api/videos/file?path=${encodeURIComponent(result.path)}`;
+  $("summary").replaceChildren(...result.summary.lines.slice(0, 3).map((l) => el("p", {}, l)));
+  const events = $("events");
+  events.replaceChildren();
+  if (!result.events.length) events.append(el("div", { class: "muted" }, "No warnings in this video."));
+  for (const e of result.events) {
+    events.append(
+      el(
+        "div",
+        {
+          class: `event ${e.level}`,
+          onclick: () => {
+            v.currentTime = Math.max(0, e.t - 1);
+            v.play();
+            window.scrollTo({ top: $("resultView").offsetTop, behavior: "smooth" });
+          },
+        },
+        el("b", {}, clock(e.t)),
+        el("span", {}, `${e.level === "danger" ? "URGENT" : e.level === "caution" ? "Early" : "Info"}: ${e.text}`),
+      ),
+    );
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  v.play().catch(() => {}); // a phone may want a tap first
+}
+
+$("closeResult").addEventListener("click", () => {
+  $("video").pause();
+  $("video").removeAttribute("src");
+  $("resultView").hidden = true;
+  result = resultJobId = null;
+});
+
+/** Index of the last checked picture at or before time t (binary search). */
+function frameAt(frames, t) {
+  let lo = 0;
+  let hi = frames.length - 1;
+  if (hi < 0 || t < frames[0].t) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (frames[mid].t <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** Boxes at time t: moved smoothly between two checked pictures when the same object is in both. */
+function objectsAt(t) {
+  const frames = result.frames;
+  const i = frameAt(frames, t);
+  if (i < 0) return { objects: [], frame: null };
+  const a = frames[i];
+  const b = frames[i + 1];
+  const step = b ? b.t - a.t : 0.1;
+  if (t - a.t > step * 2.5) return { objects: [], frame: a }; // past the end of the checked part
+  const k = b ? Math.min(1, Math.max(0, (t - a.t) / step)) : 0;
+  const next = new Map((b?.objects ?? []).map((o) => [o.id, o]));
+  const objects = a.objects.map((o) => {
+    const n = next.get(o.id);
+    if (!n) return o;
+    return { ...o, box: o.box.map((v, j) => v + (n.box[j] - v) * k) };
+  });
+  return { objects, frame: a };
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  const v = $("video");
+  const c = $("overlay");
+  if (!result || !v.videoWidth) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = c.clientWidth;
+  const ch = c.clientHeight;
+  if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) {
+    c.width = Math.round(cw * dpr);
+    c.height = Math.round(ch * dpr);
+  }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  // the picture inside the <video> box (letterboxed, like object-fit: contain)
+  const scale = Math.min(cw / v.videoWidth, ch / v.videoHeight);
+  const w = v.videoWidth * scale;
+  const h = v.videoHeight * scale;
+  const ox = (cw - w) / 2;
+  const oy = (ch - h) / 2;
+  const { objects, frame } = objectsAt(v.currentTime);
+  if (frame?.road) {
+    ctx.fillStyle = "rgba(59,130,246,0.18)";
+    for (const poly of frame.road) {
+      ctx.beginPath();
+      poly.forEach(([x, y], j) => (j ? ctx.lineTo(ox + x * w, oy + y * h) : ctx.moveTo(ox + x * w, oy + y * h)));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  const order = { none: 0, info: 1, caution: 2, danger: 3 };
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textBaseline = "bottom";
+  for (const o of [...objects].sort((p, q) => (order[p.level] ?? 0) - (order[q.level] ?? 0))) {
+    const [x1, y1, x2, y2] = o.box;
+    const color = o.state ? LIGHTS[o.state] : INFO_CLASSES.has(o.cls) ? COLORS.info : COLORS[o.level] || COLORS.none;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = o.level === "danger" ? 4 : o.level === "caution" ? 3 : 2;
+    ctx.strokeRect(ox + x1 * w, oy + y1 * h, (x2 - x1) * w, (y2 - y1) * h);
+    let label = o.label || o.cls;
+    if (o.state) label += ` (${o.state})`;
+    if (o.distance_m != null) label += ` ${Math.round(o.distance_m)} m`;
+    const tw = ctx.measureText(label).width + 8;
+    const lx = ox + x1 * w;
+    const ly = Math.max(oy + 16, oy + y1 * h);
+    ctx.fillStyle = color;
+    ctx.fillRect(lx, ly - 16, tw, 16);
+    ctx.fillStyle = "#111";
+    ctx.fillText(label, lx + 4, ly - 1);
+  }
+  const banner = $("banner");
+  const warning = frame?.warning;
+  if (warning && warning.level !== "none" && warning.text) {
+    banner.hidden = false;
+    banner.textContent = warning.text;
+    banner.style.background = warning.level === "danger" ? COLORS.danger : warning.level === "caution" ? COLORS.caution : "#93c5fd";
+  } else banner.hidden = true;
+}
+
+loadServerVideos();
+loadJobs();
+requestAnimationFrame(draw);

@@ -327,6 +327,11 @@ class Settings(BaseModel):
     stream_fps: int = 30
     stream_width: int = 640
     stream_height: int = 360
+    # Process a whole video file (app/core/video_jobs.py, page /camera/process.html): the server
+    # checks it at its own speed instead of live, then the phone plays it with the results.
+    video_job_fps: float = Field(10, gt=0, le=30)  # pictures checked per second of video
+    video_job_max_s: float = Field(600, gt=0, le=3600)  # longer videos are cut here
+    video_upload_max_mb: float = Field(500, gt=0, le=4000)  # biggest video a phone may upload
 
 
 IncidentCause = Literal["sudden_brake", "hard_jolt", "saved_by_driver"]  # slide 46

@@ -305,3 +305,85 @@ async def start_file_sources(request: Request, body: dict[str, str]) -> dict:
 def stop_file_sources(request: Request) -> dict:
     stopped = _rt(request).file_sources.stop_all()
     return {"stopped": True, "positions": stopped}
+
+
+# ---------------- whole video files (page /camera/process.html, app/core/video_jobs.py) ----------------
+def _safe_video_name(name: str) -> str:
+    """A safe file name for an uploaded video: letters, digits, dot, dash and underscore only."""
+    base = "".join(c if c.isalnum() or c in "._-" else "_" for c in (name or "").strip())[-60:].lstrip(".")
+    suffix = "." + base.rsplit(".", 1)[-1].lower() if "." in base else ""
+    if suffix not in VIDEO_EXTS:
+        raise _bad("BAD_VIDEO", f"not a video file (use one of {', '.join(sorted(VIDEO_EXTS))})")
+    return f"{datetime.now():%Y-%m-%d_%H%M%S}_{base}"
+
+
+@router.put("/videos/upload", status_code=201)
+async def upload_video(request: Request, name: str) -> dict:
+    """The raw video file is the request body (no form encoding). Saved in videos/uploads/."""
+    import anyio
+
+    from app.config import UPLOADS_DIR
+
+    limit = _rt(request).settings.video_upload_max_mb * 1e6
+    target = UPLOADS_DIR / _safe_video_name(name)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(target.suffix + ".part")
+    size = 0
+    try:
+        async with await anyio.open_file(tmp, "wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise _bad("TOO_BIG", f"the video is bigger than {limit / 1e6:.0f} MB", 413)
+                await f.write(chunk)
+        if size == 0:
+            raise _bad("EMPTY", "no video data was sent")
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"path": target.relative_to(REPO_DIR).as_posix(), "name": target.name, "size_mb": round(size / 1e6, 1)}
+
+
+@router.get("/videos/jobs")
+def list_video_jobs(request: Request) -> dict:
+    rt = _rt(request)
+    return {"detector": rt.detector_state(), "jobs": rt.video_jobs.list()}
+
+
+@router.post("/videos/jobs", status_code=202)
+def add_video_job(request: Request, body: dict[str, Any]) -> dict:
+    """Process a video from the videos/ folder: {"path": "videos/demo/road_1.mp4"}."""
+    path = body.get("path")
+    if not isinstance(path, str) or not path:
+        raise _bad("NO_PATH", 'give {"path": "videos/..."}')
+    try:
+        return _rt(request).video_jobs.add(path).to_json()
+    except ValueError as e:
+        raise _bad("NOT_FOUND", str(e), 404)
+
+
+@router.get("/videos/jobs/{job_id}")
+def get_video_job(request: Request, job_id: str) -> dict:
+    job = _rt(request).video_jobs.get(job_id)
+    if job is None:
+        raise _bad("NOT_FOUND", f"job {job_id} not found", 404)
+    return job.to_json()
+
+
+@router.get("/videos/jobs/{job_id}/result")
+def video_job_result(request: Request, job_id: str) -> dict:
+    """Boxes and warnings for every checked picture (time in seconds of video), and the English summary."""
+    result = _rt(request).video_jobs.result(job_id)
+    if result is None:
+        raise _bad("NOT_READY", "this video is not processed yet", 404)
+    return result
+
+
+@router.get("/videos/file")
+def video_file(request: Request, path: str):
+    """A video from the videos/ folder, for the phone to play under the results (supports seeking)."""
+    try:
+        file = _rt(request).video_jobs.file_for(path)
+    except ValueError as e:
+        raise _bad("NOT_FOUND", str(e), 404)
+    return FileResponse(file)

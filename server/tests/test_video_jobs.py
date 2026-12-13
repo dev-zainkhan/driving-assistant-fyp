@@ -1,0 +1,157 @@
+"""Whole video files: processed at the detector's speed, results reused, upload and REST routes."""
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+from app.api import rest
+from app.core.detector import Detection
+from app.core.video_jobs import VideoJobs, clock, make_summary
+from app.main import create_app
+from app.models.schemas import Settings
+from tests.test_warnings import box_for
+
+
+def write_video(path, seconds=2.0, fps=30, size=(320, 180)):
+    """A small MJPG video: frame i has the number i painted in its red channel (to check timing)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, size)
+    for i in range(int(seconds * fps)):
+        img = np.zeros((size[1], size[0], 3), np.uint8)
+        img[:, :, 2] = i
+        out.write(img)
+    out.release()
+    return path
+
+
+class FakeDetector:
+    """A car that comes closer: 30 m at the start, 4 m at the end (2 s of video)."""
+
+    extra = None
+
+    def __init__(self):
+        self.calls = 0
+
+    def predict(self, images):
+        self.calls += 1
+        d = max(4.0, 30.0 - self.calls * 1.5)
+        return [[Detection("car", 0.9, box_for(d, 1.5))] for _ in images]
+
+
+def run_all(jobs, rt):
+    for _ in range(1000):
+        if not jobs.step(rt):
+            return
+    raise AssertionError("the job never finished")
+
+
+def make_jobs(tmp_path, settings=None):
+    s = settings or Settings()
+    (tmp_path / "videos").mkdir(exist_ok=True)
+    return VideoJobs(lambda: s, tmp_path, tmp_path / "results"), s
+
+
+def test_a_video_is_checked_at_video_job_fps_and_warns_in_english(tmp_path):
+    write_video(tmp_path / "videos" / "road.avi")
+    jobs, s = make_jobs(tmp_path)
+    rt = SimpleNamespace(detector=FakeDetector(), road_segmenter=None)
+    job = jobs.add("videos/road.avi")
+    assert job.status == "queued"
+    run_all(jobs, rt)
+    job = jobs.get(job.id)
+    assert job.status == "done" and job.progress == 1.0
+    result = jobs.result(job.id)
+    # 2 s of 30 fps video at 10 checks per second of video: every 3rd picture, about 20 checks
+    assert 19 <= len(result["frames"]) <= 21 and rt.detector.calls == len(result["frames"])
+    times = [f["t"] for f in result["frames"]]
+    assert times[0] == 0 and abs(times[1] - 0.1) < 1e-6
+    assert result["width"] == 320 and result["height"] == 180
+    last = result["frames"][-1]
+    assert last["objects"][0]["cls"] == "car" and last["warning"]["level"] == "danger"
+    assert result["events"] and result["events"][-1]["level"] == "danger"
+    lines = result["summary"]["lines"]
+    assert lines[1] == "Seen: 1 car." and "URGENT" in "\n".join(lines)
+    assert result["summary"]["counts"] == {"car": 1}
+
+
+def test_the_same_video_is_not_checked_twice(tmp_path):
+    write_video(tmp_path / "videos" / "road.avi", seconds=0.5)
+    jobs, s = make_jobs(tmp_path)
+    rt = SimpleNamespace(detector=FakeDetector(), road_segmenter=None)
+    first = jobs.add("videos/road.avi")
+    assert jobs.add("videos/road.avi") is first  # asked twice while waiting: one job
+    run_all(jobs, rt)
+    again, _ = make_jobs(tmp_path, s)  # e.g. after a server restart
+    job = again.add("videos/road.avi")
+    assert job.status == "done" and again.result(job.id)["frames"]
+    assert not again.step(rt)  # nothing to do
+
+
+def test_bad_files_fail_without_stopping_anything(tmp_path):
+    jobs, _ = make_jobs(tmp_path)
+    (tmp_path / "videos" / "broken.mp4").write_bytes(b"not a video")
+    rt = SimpleNamespace(detector=FakeDetector(), road_segmenter=None)
+    job = jobs.add("videos/broken.mp4")
+    run_all(jobs, rt)
+    assert jobs.get(job.id).status == "failed" and jobs.get(job.id).error
+    for bad in ("videos/missing.mp4", "../secret.mp4", "server/app/main.py"):
+        try:
+            jobs.add(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad} was accepted")
+
+
+def test_long_videos_are_cut_at_video_job_max_s(tmp_path):
+    write_video(tmp_path / "videos" / "long.avi", seconds=3)
+    s = Settings(video_job_max_s=1, video_job_fps=5)
+    jobs, _ = make_jobs(tmp_path, s)
+    job = jobs.add("videos/long.avi")
+    run_all(jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
+    result = jobs.result(job.id)
+    assert result["duration_s"] == 1 and max(f["t"] for f in result["frames"]) <= 1
+
+
+def test_summary_text():
+    assert clock(75.4) == "1:15"
+    s = make_summary("a.mp4", 60, 12, {"car": {1, 2}, "person": {3}}, [], 10)
+    assert s["lines"][1] == "Seen: 2 cars, 1 person." and s["lines"][2] == "Warnings: no warnings."
+    s = make_summary("a.mp4", 60, 12, {}, [{"t": 12, "level": "danger", "text": "Car ahead, 5 m"},
+                                          {"t": 20, "level": "caution", "text": "Car ahead, 15 m"}], 10)
+    assert s["lines"][1] == "Seen: nothing on the road."
+    assert s["lines"][2] == "Warnings: 2 warnings (1 urgent, 1 early)."
+    assert s["lines"][3] == "0:12  URGENT: Car ahead, 5 m"
+
+
+def test_rest_upload_job_result_and_file(tmp_path, monkeypatch):
+    app = create_app(enable_detector=False)
+    rt = app.state.runtime
+    (tmp_path / "videos").mkdir()
+    rt.video_jobs.repo_dir = tmp_path
+    rt.video_jobs.results_dir = tmp_path / "results"
+    monkeypatch.setattr("app.config.UPLOADS_DIR", tmp_path / "videos" / "uploads")
+    monkeypatch.setattr(rest, "REPO_DIR", tmp_path)
+    data = write_video(tmp_path / "clip.avi", seconds=0.5).read_bytes()
+    with TestClient(app) as c:
+        assert c.put("/api/videos/upload?name=notes.txt", content=b"x").status_code == 400
+        r = c.put("/api/videos/upload?name=My clip (1).avi", content=data)
+        assert r.status_code == 201, r.text
+        up = r.json()
+        assert up["path"].startswith("videos/uploads/") and up["path"].endswith("_My_clip__1_.avi")
+        r = c.post("/api/videos/jobs", json={"path": up["path"]})
+        assert r.status_code == 202 and r.json()["status"] == "queued"
+        job_id = r.json()["id"]
+        assert c.get(f"/api/videos/jobs/{job_id}/result").status_code == 404  # not processed yet
+        run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
+        listed = c.get("/api/videos/jobs").json()
+        assert listed["detector"] == "disabled" and listed["jobs"][0]["status"] == "done"
+        res = c.get(f"/api/videos/jobs/{job_id}/result").json()
+        assert res["frames"] and res["summary"]["lines"][0].startswith("Video: ")
+        f = c.get("/api/videos/file", params={"path": up["path"]}, headers={"Range": "bytes=0-9"})
+        assert f.status_code == 206 and len(f.content) == 10  # phones can seek in the video
+        assert c.get("/api/videos/file", params={"path": "../x.mp4"}).status_code == 404
+        assert c.post("/api/videos/jobs", json={"path": "videos/none.mp4"}).status_code == 404
+        big = Settings(video_upload_max_mb=0.00001)
+        rt.settings = big
+        assert c.put("/api/videos/upload?name=b.avi", content=data).status_code == 413

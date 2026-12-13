@@ -287,6 +287,10 @@ class InferenceThread(threading.Thread):
             # 30 fps frame does not lower the average rate; never schedule in the past.
             self._next_due[pos] = max(self._next_due[pos] + 1.0 / fps, now)
         if not due:
+            # No live picture is waiting: use the time for a whole video file someone asked for.
+            jobs = getattr(self.rt, "video_jobs", None)
+            if jobs is not None and jobs.step(self.rt):
+                return
             time.sleep(IDLE_SLEEP_S)
             return
 

@@ -36,3 +36,11 @@ summary { cursor: pointer; font-weight: 600; }
 details label { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); }
 details input { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; color: var(--text);
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+
+/* link to process.html (a whole video checked on the server) */
+.process-link {
+  display: block; margin: 10px 0 14px; padding: 12px 14px; border-radius: 12px;
+  background: #1e3a8a; color: #fff; text-decoration: none;
+}
+.process-link b { display: block; font-size: 17px; }
+.process-link small { display: block; margin-top: 4px; color: #c7d2fe; font-size: 13px; }
