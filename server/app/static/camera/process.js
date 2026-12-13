@@ -191,8 +191,98 @@ function uploadOne(file) {
   });
 }
 
+// ---------------- sound: beep + voice, like the live app ----------------
+// Uses the settings as they are now (GET /api/settings when a result is opened): Voice, Beep,
+// Volume and Speech speed from "Voice and audio", and the calm rules voice_repeat_s / voice_gap_s.
+// Like the live app, only urgent (orange) warnings are said out loud.
+let settings = null;
+let audioCtx = null;
+let soundOn = true;
+let lastT = 0; // video time at the last check, to find warnings passed since then
+let lastSaid = -Infinity; // video time of the last sentence
+const saidAt = new Map(); // sentence -> video time it was last said
+
+/** Browsers allow sound only after a tap: call this from a click. */
+function unlockSound() {
+  try {
+    audioCtx ??= new AudioContext();
+    void audioCtx.resume();
+  } catch {
+    /* no Web Audio */
+  }
+}
+
+function beep(volume) {
+  try {
+    audioCtx ??= new AudioContext();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.value = 0.25 * volume;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.15);
+  } catch {
+    /* no Web Audio */
+  }
+}
+
+function announce(text, t) {
+  const s = settings || {};
+  const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+  if (synth && (synth.speaking || synth.pending)) return; // never cut a sentence off
+  if (t - lastSaid < (s.voice_gap_s ?? 4)) return;
+  if (t - (saidAt.get(text) ?? -Infinity) < (s.voice_repeat_s ?? 15)) return;
+  const volume = s.volume ?? 0.85;
+  if (s.beep ?? true) beep(volume);
+  if ((s.voice ?? true) && synth) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.volume = volume;
+    u.rate = s.speech_speed ?? 1;
+    synth.speak(u);
+  }
+  lastSaid = t;
+  saidAt.set(text, t);
+}
+
+/** While the video plays: say the urgent warnings it has just passed. */
+function soundTick() {
+  const v = $("video");
+  const now = v.currentTime;
+  if (lastT >= 0 && now >= lastT && !v.paused && soundOn && result) {
+    for (const e of result.events) if (e.level === "danger" && e.t > lastT && e.t <= now) announce(e.text, e.t);
+  }
+  lastT = now;
+}
+
+$("video").addEventListener("timeupdate", soundTick);
+$("video").addEventListener("seeking", () => {
+  lastT = -1; // the user moved the video: say nothing that was skipped
+  lastSaid = -Infinity;
+});
+
+function resetSound() {
+  lastT = 0;
+  lastSaid = -Infinity;
+  saidAt.clear();
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+$("soundBtn").addEventListener("click", () => {
+  unlockSound();
+  soundOn = !soundOn;
+  $("soundBtn").textContent = `Sound: ${soundOn ? "on" : "off"}`;
+  if (!soundOn && "speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+
 // ---------------- result player ----------------
 async function showResult(id) {
+  unlockSound();
+  try {
+    settings = await api("/api/settings");
+  } catch {
+    settings = null; // sound still works with the usual values
+  }
   try {
     result = await api(`/api/videos/jobs/${id}/result`);
   } catch (e) {
@@ -200,6 +290,7 @@ async function showResult(id) {
     return;
   }
   resultJobId = id;
+  resetSound();
   $("resultView").hidden = false;
   $("resultName").textContent = result.name;
   const v = $("video");
@@ -233,6 +324,7 @@ $("closeResult").addEventListener("click", () => {
   $("video").pause();
   $("video").removeAttribute("src");
   $("resultView").hidden = true;
+  resetSound();
   result = resultJobId = null;
 });
 
