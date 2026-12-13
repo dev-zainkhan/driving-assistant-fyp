@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// The protocol version this app speaks (docs/protocol.md). Newer servers keep v1 messages.
 const int protocolVersion = 1;
 const int msgFrame = 1;
 const int viewerHeaderSize = 24;
@@ -218,9 +219,6 @@ String groupOfClass(String cls) {
   if (cls == 'speed breaker') return 'speed_breakers';
   return cls;
 }
-
-/// The protocol version this app speaks (docs/protocol.md). Newer servers keep v1 messages.
-const protocolVersion = 1;
 
 /// Short text for what the server measured (`peak` of `incident` / `incident_detected`), or ''.
 String peakText(String? cause, Map? peak) {

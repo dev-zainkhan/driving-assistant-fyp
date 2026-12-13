@@ -152,7 +152,7 @@ The server (`server/`, Python FastAPI) is shared by everyone.
 4. Weights in `server/weights/`: `yolov8n.pt`, `road_objects.pt`, `twinlitenet.pth` are in the repo. EasyOCR models are
    downloaded by `setup.bat` (or `server\tools\download_ocr_models.py`).
 5. Datasets (`datasets/`) are **not** in the repo (too big). Only needed to retrain; the build script downloads them.
-6. Run: `start.bat` (server + dashboard) or `run_server.bat`. Fake cameras: `run_fake_cameras.bat`.
+6. Run: `start.bat` (server + dashboard) or `run_server.bat`. **Double-click (2026-12-12):** `start_server.bat` (phones; prints server + phone camera links, laptop and Wi-Fi), `start_test_server.bat` (videos; prints the server link), `stop_server.bat`, `start_nextjs.bat` (builds only if there is no build; `nextjs.bat rebuild` after code changes; opens the browser), `stop_nextjs.bat`. They call **`server.bat`** `normal` (phones; prints the camera page links for this laptop and the Wi-Fi), `test` (abc.mp4 front + test videos as the 4 cameras; prints the server link), `stop` (ends whatever listens on port 8000); no option = menu. Helper: `server/tools/server_helper.py`. Fake cameras: `run_fake_cameras.bat`.
 7. Tests: `run_tests.bat`, or `pytest` in `server/` and `npm test` in `clients/`. Format client code with
    `npm run format` in `clients/`.
 8. Before a big download, tell the user the size, run it in the background, and do not keep waiting on it.

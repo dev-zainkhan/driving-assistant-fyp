@@ -1,22 +1,48 @@
 import { powerWarning } from "@da/client";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Button, Card, Note, Page, Tile, s as ui } from "../components/ui";
 import { missingCameras, missingText } from "../logic";
 import { C } from "../theme";
 import { say } from "../voice";
 
-/** Start screen: the laptop's address (same Wi-Fi), then Start. */
+/**
+ * Start screen: the laptop's address (same Wi-Fi), then Start.
+ * The app runs in landscape, so on a wide screen the title sits on the left and the form on the
+ * right: everything fits without scrolling. It only scrolls when the keyboard covers part of it.
+ */
 export function StartScreen({ initialServer, onStart }) {
   const [server, setServer] = useState(initialServer);
+  const [bad, setBad] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const wide = width > height;
+  const start = () => {
+    const address = cleanServerAddress(server);
+    // Android's WebSocket throws (and closes the app) on an address it can't read, so check first.
+    if (!address) return setBad(true);
+    setServer(address);
+    onStart(address);
+  };
   return (
-    <ScrollView style={ui.page} contentContainerStyle={st.start}>
-      <Text style={st.brand}>Driving Assistant</Text>
-      <Text style={st.lead}>Four phone cameras, one laptop, warnings you can hear.</Text>
-      <Card title="Laptop server">
+    <ScrollView
+      style={ui.page}
+      contentContainerStyle={[st.start, wide && st.startWide]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={wide ? st.half : null}>
+        <Text style={[st.brand, wide && st.brandWide]}>Driving Assistant</Text>
+        <Text style={st.lead}>Four phone cameras, one laptop, warnings you can hear.</Text>
+      </View>
+      <Card title="Laptop server" style={wide ? st.half : null}>
         <TextInput
           value={server}
-          onChangeText={setServer}
+          onChangeText={(t) => {
+            setServer(t);
+            setBad(false);
+          }}
+          onSubmitEditing={start}
+          returnKeyType="go"
           placeholder="192.168.1.10:8000"
           placeholderTextColor={C.muted}
           autoCapitalize="none"
@@ -24,18 +50,26 @@ export function StartScreen({ initialServer, onStart }) {
           keyboardType="url"
           style={st.input}
         />
-        <Note>
-          The laptop's address on the same Wi-Fi, shown when the server starts. Android emulator:
-          10.0.2.2:8000.
-        </Note>
-        <Button
-          label="Start Driving Assistant"
-          disabled={!server.trim()}
-          onPress={() => onStart(server.trim())}
-        />
+        {bad ? (
+          <Note bad>Type the address like 192.168.1.10:8000 (numbers, dots and the port).</Note>
+        ) : (
+          <Note>The laptop's address on the same Wi-Fi, shown when the server starts.</Note>
+        )}
+        <Button label="Start Driving Assistant" disabled={!server.trim()} onPress={start} />
       </Card>
     </ScrollView>
   );
+}
+
+/**
+ * The typed server address made safe to connect to, or null when it can't be one.
+ * Spaces are removed and a comma typed for a dot is fixed: "192,168.1.10 : 8000" -> "192.168.1.10:8000".
+ */
+export function cleanServerAddress(text) {
+  const t = (text ?? "").replace(/\s+/g, "").replace(/,/g, ".").replace(/\/+$/, "");
+  const m = /^(https?:\/\/)?([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)(:(\d{1,5}))?$/.exec(t);
+  if (!m || (m[5] && Number(m[5]) > 65535)) return null;
+  return t;
 }
 
 export const VISION = [
@@ -74,33 +108,52 @@ export function VisionTypeScreen({ da, go, setup = false, onSetupDone }) {
   useEffect(() => {
     if (settings && !chosen) setChosen(settings.vision);
   }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The settings come from the server. During setup Continue never waits for them: when the
+  // server can't be reached, the System check says so next, and this screen comes back next time.
   const save = async () => {
-    if (chosen) await updateSettings({ vision: chosen });
+    if (chosen && settings) await updateSettings({ vision: chosen });
     if (setup) {
-      onSetupDone?.();
+      if (settings) onSetupDone?.();
       go("check");
     } else go("settings");
   };
   const picked = VISION.filter((v) => chosen?.[v.key]);
+  const waiting = ["idle", "connecting", "open"].includes(da.connection);
   return (
-    <Page title={setup ? "Your vision" : "Vision type"} onBack={setup ? undefined : () => go("settings")}>
+    <Page
+      title={setup ? "Your vision" : "Vision type"}
+      onBack={setup ? undefined : () => go("settings")}
+      right={<Button label={setup ? "Continue" : "Save"} disabled={!setup && !settings} onPress={save} />}
+    >
       <Note>Choose any that fit you. The warnings change to help.</Note>
-      {VISION.map((v) => {
-        const on = !!chosen?.[v.key];
-        return (
-          <Pressable
-            key={v.key}
-            onPress={() => setChosen({ ...(chosen ?? {}), [v.key]: !on })}
-            style={[ui.card, on && st.chosen]}
-          >
-            <Text style={ui.cardTitle}>
-              {on ? "☑ " : "☐ "}
-              {v.title}
-            </Text>
-            <Text style={ui.small}>{v.text}</Text>
-          </Pressable>
-        );
-      })}
+      {!settings ? (
+        <View style={st.offline}>
+          <Note bad={!waiting}>
+            {waiting
+              ? `Connecting to ${da.client.baseUrl}…`
+              : `Can't reach the server at ${da.client.baseUrl}. Is it running, and is this phone on the same Wi-Fi as the laptop?`}
+          </Note>
+          {setup ? <Button label="Change server" kind="outline" onPress={() => go("start")} /> : null}
+        </View>
+      ) : null}
+      <View style={st.visionRow}>
+        {VISION.map((v) => {
+          const on = !!chosen?.[v.key];
+          return (
+            <Pressable
+              key={v.key}
+              onPress={() => setChosen({ ...(chosen ?? {}), [v.key]: !on })}
+              style={[ui.card, st.visionCard, on && st.chosen]}
+            >
+              <Text style={ui.cardTitle}>
+                {on ? "☑ " : "☐ "}
+                {v.title}
+              </Text>
+              <Text style={ui.small}>{v.text}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <Card title="What changes">
         {picked.length ? (
           picked
@@ -115,7 +168,6 @@ export function VisionTypeScreen({ da, go, setup = false, onSetupDone }) {
           <Note>No vision type chosen: the app uses the normal settings.</Note>
         )}
       </Card>
-      <Button label={setup ? "Continue" : "Save"} disabled={!settings} onPress={save} />
     </Page>
   );
 }
@@ -277,8 +329,20 @@ const st = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
+  startWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    maxWidth: 960,
+    paddingVertical: 16,
+    gap: 24,
+  },
+  half: { flex: 1 },
   brand: { color: C.text, fontSize: 34, fontWeight: "800" },
+  brandWide: { fontSize: 30, marginBottom: 6 },
   lead: { color: C.muted, fontSize: 16 },
+  offline: { gap: 8 },
+  visionRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  visionCard: { flexGrow: 1, flexBasis: 200 },
   input: {
     color: C.text,
     borderColor: C.line,

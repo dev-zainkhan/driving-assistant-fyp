@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useCallback, useEffect, useState } from "react";
+import { Component, useCallback, useEffect, useState } from "react";
 import { BackHandler, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { LiveView } from "./src/components/LiveView";
@@ -64,19 +64,48 @@ export default function App() {
             }}
           />
         ) : (
-          <Connected
-            server={server}
-            setupDone={stored.setupDone}
-            onSetupDone={() => {
-              AsyncStorage.setItem(SETUP_DONE_KEY, "1").catch(() => {});
-              setStored({ ...stored, setupDone: true });
-            }}
-            onDisconnect={() => setServer(null)}
-          />
+          <ErrorBoundary onReset={() => setServer(null)}>
+            <Connected
+              server={server}
+              setupDone={stored.setupDone}
+              onSetupDone={() => {
+                AsyncStorage.setItem(SETUP_DONE_KEY, "1").catch(() => {});
+                setStored({ ...stored, setupDone: true });
+              }}
+              onDisconnect={() => setServer(null)}
+            />
+          </ErrorBoundary>
         )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+/** A screen that throws shows the error and a way back, instead of closing the app. */
+export class ErrorBoundary extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <View style={st.crash}>
+        <Text style={st.crashTitle}>Something went wrong</Text>
+        <Text style={st.crashText}>{String(error?.message ?? error)}</Text>
+        <Text
+          style={st.crashButton}
+          onPress={() => {
+            this.setState({ error: null });
+            this.props.onReset?.();
+          }}
+        >
+          Back to start
+        </Text>
+      </View>
+    );
+  }
 }
 
 function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
@@ -135,6 +164,19 @@ function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   hidden: { display: "none" },
+  crash: { flex: 1, backgroundColor: C.bg, padding: 24, gap: 12, justifyContent: "center" },
+  crashTitle: { color: C.text, fontSize: 24, fontWeight: "800" },
+  crashText: { color: "#fca5a5", fontSize: 14 },
+  crashButton: {
+    color: "#fff",
+    backgroundColor: C.blue,
+    alignSelf: "flex-start",
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    overflow: "hidden",
+    fontWeight: "700",
+  },
   loading: { color: C.text, fontSize: 28, fontWeight: "800", margin: 32 },
   toast: {
     position: "absolute",

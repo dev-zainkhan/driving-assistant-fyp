@@ -3,10 +3,11 @@
  */
 import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
-import App, { BACK } from "../App";
+import App, { BACK, ErrorBoundary } from "../App";
 import { LiveView } from "../src/components/LiveView";
 import { jpegDataUri, slotBoxes, slotRoad } from "../src/frames";
 import { autoPick } from "../src/screens/SettingsScreens";
+import { VisionTypeScreen, cleanServerAddress } from "../src/screens/SetupScreens";
 import { groupRows } from "../src/screens/TuningScreens";
 
 const texts = (root) =>
@@ -88,6 +89,64 @@ describe("start screen", () => {
       root = create(<App />);
     });
     expect(texts(root.root)).toContain("Start Driving Assistant");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("server address", () => {
+  it("fixes spaces and commas, and refuses what Android can't connect to", () => {
+    expect(cleanServerAddress(" 192.168.31.212:8000 ")).toBe("192.168.31.212:8000");
+    expect(cleanServerAddress("192,168.31.212 : 8000")).toBe("192.168.31.212:8000");
+    expect(cleanServerAddress("http://192.168.1.10:8000/")).toBe("http://192.168.1.10:8000");
+    expect(cleanServerAddress("laptop.local")).toBe("laptop.local");
+    expect(cleanServerAddress("192.168.1.10:99999")).toBeNull();
+    expect(cleanServerAddress("http//192.168.1.10")).toBeNull();
+    expect(cleanServerAddress("192.168.1.10:80a")).toBeNull();
+    expect(cleanServerAddress("")).toBeNull();
+  });
+
+  it("shows an error screen instead of closing when a screen throws", async () => {
+    const Boom = () => {
+      throw new Error("bad screen");
+    };
+    const onReset = jest.fn();
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    let root;
+    await act(async () => {
+      root = create(
+        <ErrorBoundary onReset={onReset}>
+          <Boom />
+        </ErrorBoundary>,
+      );
+    });
+    spy.mockRestore();
+    expect(texts(root.root)).toContain("bad screen");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("vision type (first setup)", () => {
+  it("lets Continue work when the server can't be reached, and says why", async () => {
+    const go = jest.fn();
+    const onSetupDone = jest.fn();
+    const updateSettings = jest.fn();
+    const da = {
+      client: { baseUrl: "http://192.168.1.10:8000" },
+      connection: "reconnecting",
+      settings: null,
+      updateSettings,
+    };
+    let root;
+    await act(async () => {
+      root = create(<VisionTypeScreen da={da} go={go} setup onSetupDone={onSetupDone} />);
+    });
+    expect(texts(root.root)).toContain("Can't reach the server at http://192.168.1.10:8000");
+    const cont = root.root.findAll((n) => n.props.label === "Continue" && n.props.onPress)[0];
+    expect(cont.props.disabled).toBe(false);
+    await act(async () => cont.props.onPress());
+    expect(go).toHaveBeenCalledWith("check");
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(onSetupDone).not.toHaveBeenCalled(); // asked again next time, when the server is up
     await act(async () => root.unmount());
   });
 });

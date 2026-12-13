@@ -51,7 +51,8 @@ def main() -> None:
         shutil.rmtree(OUT / "tools")
     shutil.copytree(ROOT / "tools", OUT / "tools", ignore=shutil.ignore_patterns("__pycache__", "anim3", "news", "realnews2", "_f", "*.mp4"))
 
-    for f in ("DESIGN.md", "run_server.bat", "run_nextjs.bat", "run_fake_cameras.bat"):
+    for f in ("DESIGN.md", "server.bat", "start_server.bat", "start_test_server.bat", "stop_server.bat",
+              "nextjs.bat", "start_nextjs.bat", "stop_nextjs.bat", "run_server.bat", "run_nextjs.bat", "run_fake_cameras.bat"):
         copy_file(ROOT / f, f)
     for f in ("README.md", "AGENTS.md", "setup.bat", "start.bat", "setup_cpu.bat", "setup_gpu.bat", "run_tests.bat"):
         copy_file(TEMPLATES / f, f)

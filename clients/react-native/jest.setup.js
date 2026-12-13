@@ -6,7 +6,7 @@ jest.mock('react-native-tts', () => ({
   speak: jest.fn(),
 }));
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest'),
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 // SafeAreaProvider waits for the device's screen insets, which tests do not have.
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);

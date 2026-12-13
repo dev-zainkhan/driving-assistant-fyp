@@ -101,8 +101,8 @@ android {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
-            // The laptop server is plain http:// on the local Wi-Fi: allow it in the release APK too.
-            manifestPlaceholders = [usesCleartextTraffic: "true"]
+            // Plain http:// to the laptop is allowed in src/main/AndroidManifest.xml and
+            // res/xml/network_security_config.xml (the RN Gradle plugin sets this placeholder to "false").
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }

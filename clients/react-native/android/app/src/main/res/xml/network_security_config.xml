@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The laptop server is plain http:// and ws:// on the local Wi-Fi (for example 192.168.31.212:8000).
+  Android blocks plain http in release builds, and the React Native Gradle plugin sets
+  usesCleartextTraffic="false" for release, so allow it here (this file wins over that flag).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

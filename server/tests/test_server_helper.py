@@ -1,0 +1,28 @@
+"""server.bat helper: links and the test video choice (no server needed)."""
+
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("server_helper", Path(__file__).parents[1] / "tools" / "server_helper.py")
+helper = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(helper)
+
+
+def test_links_show_the_phone_page_in_normal_mode_only(capsys, monkeypatch):
+    monkeypatch.setattr(helper, "wifi_ip", lambda: "192.168.1.5")
+    helper.links("normal")
+    out = capsys.readouterr().out
+    assert "http://localhost:8000/camera" in out and "http://192.168.1.5:8000/camera" in out
+    helper.links("test")
+    out = capsys.readouterr().out
+    # test mode: the server on this laptop and from a phone, but no camera page
+    assert "http://localhost:8000" in out and "http://192.168.1.5:8000" in out and "/camera" not in out
+    assert "192.168.1.5:8000" in out.split("TYPE THIS IN THE APPS")[1]
+
+
+def test_missing_test_videos_fall_back_to_abc():
+    everything = set(helper.TEST_VIDEOS.values())
+    assert helper.pick_videos(everything) == helper.TEST_VIDEOS
+    only_abc = helper.pick_videos({"videos/abc.mp4"})
+    assert set(only_abc) == {"front", "back", "left", "right"} and set(only_abc.values()) == {"videos/abc.mp4"}
+    assert helper.pick_videos(set()) == {}
