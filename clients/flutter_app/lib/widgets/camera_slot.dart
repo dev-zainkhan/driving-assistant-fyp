@@ -274,7 +274,7 @@ class _SlotPainter extends CustomPainter {
       if (o.box.length != 4) continue;
       final r = Rect.fromPoints(map(o.box[0], o.box[1]), map(o.box[2], o.box[3]));
       if (!r.overlaps(Offset.zero & size)) continue;
-      final color = boxColorFor(o.cls, o.level, o.state);
+      final color = boxColorFor(o.cls, o.level, o.state, o.near);
       final stroke = Paint()
         ..color = color
         ..style = PaintingStyle.stroke

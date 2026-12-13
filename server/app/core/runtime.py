@@ -26,7 +26,9 @@ from app.core.warnings import (
     LANE_CODES,
     ROAD_INFO_GROUPS,
     ROAD_MODEL_GROUPS,
+    CameraWarning,
     WarningEngine,
+    near_flag,
     _lane_at,
     auto_road,
     in_zone,
@@ -147,6 +149,10 @@ class Runtime:
 
         # Whole video files checked at the detector's own speed (the inference thread does the work).
         self.video_jobs = VideoJobs(lambda: self.settings, REPO_DIR, VIDEO_JOBS_DIR)
+        self.video_jobs.on_done = self._video_done
+        # camera -> app.core.replay.Replay: an uploaded, processed video playing as that camera
+        # with its saved boxes (no detection on that camera meanwhile).
+        self.replays: dict[str, Any] = {}
 
     # ---------------- lifecycle ----------------
     async def start(self) -> None:
@@ -161,6 +167,7 @@ class Runtime:
             self._infer.start()
         self._stats_task = asyncio.create_task(self._stats_loop())
         log.info("runtime started (detector=%s)", self.enable_detector)
+        self.replay_uploads()
 
     async def stop(self) -> None:
         if self.file_sources:
@@ -289,8 +296,78 @@ class Runtime:
     def new_session_id() -> str:
         return uuid.uuid4().hex[:8]
 
+    # ---------------- uploaded videos as cameras (app/core/replay.py) ----------------
+    def uploads(self) -> dict[str, Any]:
+        """camera -> newest uploaded video file (Path) for it."""
+        from app.config import UPLOADS_DIR
+        from app.core.replay import newest_uploads
+
+        return newest_uploads(UPLOADS_DIR)
+
+    def replay_uploads(self) -> list[str]:
+        """Process (or reuse the saved result of) the newest uploaded video of every camera; each
+        plays as its camera once its result is ready. Returns the cameras that have one."""
+        if not self.settings.replay_uploads:
+            return []
+        cams = []
+        for cam, file in self.uploads().items():
+            try:
+                self.video_jobs.add(file.relative_to(self.video_jobs.repo_dir).as_posix(), cam)
+                cams.append(cam)
+            except ValueError as e:
+                log.warning("uploaded video %s: %s", file.name, e)
+        return cams
+
+    def _video_done(self, job) -> None:
+        """A video's result is ready (any thread). The newest upload of a camera starts playing as it."""
+        if not self.settings.replay_uploads or self.loop is None or not job.path.startswith("videos/uploads/"):
+            return
+        newest = self.uploads().get(job.camera)
+        if newest is None or newest.name != job.name:
+            return  # an older upload: a newer one is (or will be) playing
+        self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.start_replay(job.id)))
+
+    async def start_replay(self, job_id: str) -> bool:
+        """Play a processed video as its camera with the saved boxes (event loop). A phone that is
+        live on that camera is never replaced."""
+        from app.core.replay import Replay
+
+        job = self.video_jobs.get(job_id)
+        result = self.video_jobs.result(job_id) if job else None
+        if job is None or result is None or self.file_sources is None:
+            return False
+        cur = self.cameras[job.camera]
+        if cur is not None and cur.source != "file":
+            log.info("not playing %s: a phone is live on the %s camera", job.name, job.camera)
+            return False
+        rp = self.replays.get(job.camera)
+        if rp is not None and rp.job_id == job_id and job.camera in self.file_sources.sources:
+            return True  # already playing
+        s = self.settings
+        replay = Replay.from_result(job.camera, job_id, result, s.stream_width, s.stream_height)
+        await self.file_sources.start({job.camera: job.path}, replays={job.camera: replay})
+        log.info("playing uploaded %s as the %s camera (saved boxes)", job.name, job.camera)
+        return True
+
+    def replay_overlay(self, position: str, seq: int, video_t: float) -> dict:
+        """The overlay of a replayed camera at video time t; also updates its warning state."""
+        rp = self.replays[position]
+        objects, warning, road = rp.at(video_t)
+        pl = self.pipelines[position]
+        with pl.lock:
+            st = pl.engine.state
+            changed = (st.level, list(st.codes), st.text) != (warning["level"], warning["codes"], warning["text"])
+            if changed:
+                pl.engine.state = CameraWarning(warning["level"], warning["codes"], warning["text"], time.time())
+        if changed:
+            self._publish_warning_state()
+        if not self.settings.show_road:
+            road = None
+        return {"type": "overlay", "camera": position, "seq": seq, "det_seq": seq, "objects": objects,
+                "warning": warning, "road": road}
+
     # ---------------- display path (event loop) ----------------
-    def ingest(self, position: str, seq: int, capture_ts_ms: float, jpeg: bytes) -> None:
+    def ingest(self, position: str, seq: int, capture_ts_ms: float, jpeg: bytes, video_t: float | None = None) -> None:
         server_ts_ms = time.time() * 1000
         self.frame_store.put(position, StoredFrame(seq, capture_ts_ms, server_ts_ms, jpeg))
         self.stats[position].in_fps.tick()
@@ -298,7 +375,10 @@ class Runtime:
         if self.broadcaster.viewers:
             frame = protocol.pack_viewer_frame(position, seq, capture_ts_ms, server_ts_ms, jpeg)
             try:
-                overlay = self.overlay(position, seq, server_ts_ms / 1000)
+                if video_t is not None and position in self.replays:
+                    overlay = self.replay_overlay(position, seq, video_t)
+                else:
+                    overlay = self.overlay(position, seq, server_ts_ms / 1000)
             except Exception:
                 # Never drop the camera because of a bad track: send the picture without boxes.
                 log.exception("overlay for %s failed; sending the frame without boxes", position)
@@ -325,6 +405,9 @@ class Runtime:
                 # Traffic lights and signs stand above or beside the road: no road check.
                 if t.group not in ROAD_INFO_GROUPS and not on_road(s, position, box, vehicle_road, now, t.group):
                     continue
+                near = near_flag(s, t.cls, t.group, t.distance_m)
+                if near is False and not s.show_far:
+                    continue  # far away: no box at all
                 objects.append(
                     {
                         "track_id": t.track_id,
@@ -337,6 +420,7 @@ class Runtime:
                         "level": pl.levels.get(t.track_id, "none"),
                         "state": t.state,  # traffic lights: red / yellow / green, else null
                         "label": t.label,  # road signs: what the sign says, else null
+                        "near": near,  # closer than its show distance: apps draw it red
                     }
                 )
             st = pl.engine.state
@@ -488,7 +572,9 @@ class Runtime:
     def tick_warnings(self) -> None:
         now = time.time()
         changed = False
-        for pl in self.pipelines.values():
+        for pos, pl in self.pipelines.items():
+            if pos in self.replays:
+                continue  # its warnings come from the saved result
             with pl.lock:
                 changed |= pl.engine.tick(now)
         if changed:

@@ -279,6 +279,8 @@ class InferenceThread(threading.Thread):
             fps = getattr(rates, pos)
             if fps <= 0 or not self.rt.settings.camera_on.get(pos, True) or now < self._next_due[pos]:
                 continue
+            if pos in self.rt.replays:
+                continue  # an uploaded video plays with its saved boxes: nothing to detect
             frame, version = self.rt.frame_store.get(pos)
             if frame is None or version == self._last_version[pos]:
                 continue

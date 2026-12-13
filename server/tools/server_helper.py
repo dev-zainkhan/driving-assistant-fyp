@@ -154,11 +154,15 @@ def test_videos(timeout_s: float = 180) -> int:
         return 1
     body = json.dumps(files).encode()
     req = urllib.request.Request(
-        BASE + "/api/sources/files", data=body, method="POST", headers={"Content-Type": "application/json"}
+        # backup=true: cameras with an uploaded video play that one (its saved boxes) instead
+        BASE + "/api/sources/files?backup=true", data=body, method="POST", headers={"Content-Type": "application/json"}
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            started = json.load(r).get("started", [])
+            answer = json.load(r)
+            started = answer.get("started", [])
+            if answer.get("uploaded"):
+                print(f"[test] uploaded videos play on: {', '.join(answer['uploaded'])} (server videos are the backup)")
     except urllib.error.HTTPError as e:
         print(f"[test] could not start the videos: {e.read().decode(errors='replace')}")
         return 1

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import rest, ws_camera, ws_viewer
-from app.config import DB_FILE, REACT_DIST, STATIC_DIR
+from app.config import DB_FILE, DOWNLOADS_DIR, REACT_DIST, STATIC_DIR
 from app.core.protocol import SERVER_VERSION
 from app.core.runtime import Runtime
 from app.models.schemas import Settings
@@ -92,6 +92,17 @@ def create_app(
 
     app.mount("/camera/", StaticFiles(directory=STATIC_DIR / "camera", html=True), name="camera")
     app.mount("/debug/", StaticFiles(directory=STATIC_DIR / "debug", html=True), name="debug")
+    # APKs, results and guides for a phone on the same Wi-Fi (too big to send another way).
+    import mimetypes
+
+    mimetypes.add_type("application/vnd.android.package-archive", ".apk")  # Android offers to install it
+    DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+    @app.get("/downloads", include_in_schema=False)
+    async def downloads_redirect():
+        return RedirectResponse("/downloads/")
+
+    app.mount("/downloads/", StaticFiles(directory=DOWNLOADS_DIR, html=True), name="downloads")
     return app
 
 

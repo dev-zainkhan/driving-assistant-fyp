@@ -31,6 +31,8 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * @property {"red" | "yellow" | "green" | null} [state]  traffic lights only: the lit colour
  * @property {string} [text]  sign boards only (cls "sign board"): the words read by OCR
  * @property {string | null} [label]  road signs only (cls "road sign"): what it says, e.g. "Speed limit 40"
+ * @property {boolean | null} [near]  true: closer than its show distance (box drawn red); false: far
+ *   (only sent when the setting show_far is on); null: not by distance (lights, signs)
  */
 
 /**

@@ -69,6 +69,7 @@ class DetectedObject {
       this.text,
       this.trackId,
       this.conf,
+      this.near,
       this.predicted = false});
   final String cls;
   final List<double> box;
@@ -80,6 +81,7 @@ class DetectedObject {
   final int? trackId; // same object in the next overlays
   final double? conf;
   final bool predicted; // the box was moved on by the smoother, not detected in this picture
+  final bool? near; // closer than its show distance: box drawn red (2026-12-13)
 
   static DetectedObject fromJson(Map<String, dynamic> j) => DetectedObject(
         cls: j['cls'] as String? ?? '',
@@ -92,6 +94,7 @@ class DetectedObject {
         trackId: (j['track_id'] as num?)?.toInt(),
         conf: (j['conf'] as num?)?.toDouble(),
         predicted: j['predicted'] == true,
+        near: j['near'] as bool?,
       );
 }
 

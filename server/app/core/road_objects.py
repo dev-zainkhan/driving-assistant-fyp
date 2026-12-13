@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+from app.core.distance import focal_px
 
 SIGN_LABELS = {
     "prio_give_way": "Give way",
@@ -95,7 +96,7 @@ def ground_distance_m(box, frame_w: int, frame_h: int, horizon_y: float, camera_
     """Distance to something flat on the road from where its bottom edge is in the picture.
 
     horizon_y: height of the horizon (0..1). None when the box bottom is at or above it."""
-    focal = (frame_w / 2) / math.tan(math.radians(hfov_deg) / 2)
+    focal = focal_px(frame_w, hfov_deg, frame_h)
     dy = (box[3] - horizon_y) * frame_h
     if dy <= 1:
         return None

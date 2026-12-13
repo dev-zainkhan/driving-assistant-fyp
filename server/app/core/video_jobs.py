@@ -3,7 +3,8 @@
 Live, every picture has to travel from the phone over Wi-Fi, so a demo can show only a few
 results per second. Here the video is already on the server (in videos/, or uploaded from the
 phone): the inference thread checks `video_job_fps` pictures per second of video as fast as the
-GPU allows, with the same models and warning rules as the front camera, and saves the result.
+GPU allows, with the same models and warning rules as the camera it was filmed with (front, back,
+left or right: chosen when uploading, else read from the file name, else front), and saves the result.
 The phone then plays the original video (30 fps) and draws the saved boxes and warnings on it,
 so nothing is re-encoded on the server.
 
@@ -15,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -27,17 +29,24 @@ import cv2
 
 from app.core.lights import light_colour
 from app.core.night import enhance, is_dark
-from app.core.protocol import group_of
+from app.core.protocol import POSITIONS, group_of
 from app.core.road_objects import ground_distance_m
 from app.core.tracker import CameraTracker
-from app.core.warnings import ROAD_INFO_GROUPS, ROAD_MODEL_GROUPS, WarningEngine, auto_road, on_road
+from app.core.warnings import ROAD_INFO_GROUPS, ROAD_MODEL_GROUPS, WarningEngine, auto_road, near_flag, on_road
 
 log = logging.getLogger("da.video_jobs")
 
-CAMERA = "front"  # a video file is treated as the front camera
+DEFAULT_CAMERA = "front"  # a video whose camera is not given and not in its name
 FRAMES_PER_STEP = 4  # checked pictures per call, so live cameras never wait long
 MIN_SHOWN = 3  # an object counts in the summary once it was shown in this many checked pictures
-RESULT_VERSION = 2  # bump when the result format or the processing changes (old results are redone)
+RESULT_VERSION = 3  # bump when the result format or the processing changes (old results are redone)
+CAMERA_IN_NAME = re.compile(r"(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)", re.IGNORECASE)
+
+
+def camera_from_name(name: str) -> str | None:
+    """The camera written in a file name: '2026-12-13_140909_back_clip.mp4' -> 'back'."""
+    m = CAMERA_IN_NAME.search(name)
+    return m.group(1).lower() if m else None
 
 # Plural names for the English summary.
 PLURAL = {"person": "people", "bus": "buses", "traffic light": "traffic lights", "stop sign": "stop signs",
@@ -60,6 +69,7 @@ class VideoJob:
     path: str  # relative to the repo, e.g. videos/demo/road_1.mp4
     name: str
     key: str  # same file + same processing = same key (results are reused)
+    camera: str = DEFAULT_CAMERA  # front, back, left or right: which camera's rules and words
     status: str = "queued"  # queued | running | done | failed
     progress: float = 0.0  # 0..1
     error: str | None = None
@@ -75,6 +85,7 @@ class VideoJob:
             "id": self.id,
             "path": self.path,
             "name": self.name,
+            "camera": self.camera,
             "status": self.status,
             "progress": round(self.progress, 3),
             "error": self.error,
@@ -101,7 +112,8 @@ class _Run:
         self.index = 0  # next picture number in the file
         self.width = self.height = 0
         self.tracker = CameraTracker(settings)
-        self.engine = WarningEngine(CAMERA, settings)
+        self.camera = job.camera
+        self.engine = WarningEngine(job.camera, settings)
         self.road = None
         self.road_due = 0.0
         self.frames: list[dict] = []
@@ -122,6 +134,9 @@ class VideoJobs:
         self.jobs: dict[str, VideoJob] = {}
         self._run: _Run | None = None
         self._run_id: str | None = None
+        # Called with a job when its result is ready (inference thread, or the event loop for a
+        # result saved before). The runtime uses it to play uploaded videos as their camera.
+        self.on_done: Callable[[VideoJob], None] | None = None
 
     # ---------------- event loop side ----------------
     def file_for(self, rel: str) -> Path:
@@ -132,25 +147,30 @@ class VideoJobs:
             raise ValueError(f"no video file {rel!r} in the videos folder")
         return path
 
-    def key_for(self, file: Path) -> str:
+    def key_for(self, file: Path, camera: str = DEFAULT_CAMERA) -> str:
         s = self._settings()
         st = file.stat()
         # Any setting can change the result (road check, confidence, alert distances...).
-        raw = f"{file.resolve()}|{st.st_size}|{int(st.st_mtime)}|{s.model_dump_json()}|{RESULT_VERSION}"
+        raw = f"{file.resolve()}|{st.st_size}|{int(st.st_mtime)}|{camera}|{s.model_dump_json()}|{RESULT_VERSION}"
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
     def result_file(self, key: str) -> Path:
         return self.results_dir / f"{key}.json"
 
-    def add(self, rel: str) -> VideoJob:
-        """Queue a video (or return the job that already has, or is making, its result)."""
+    def add(self, rel: str, camera: str | None = None) -> VideoJob:
+        """Queue a video (or return the job that already has, or is making, its result).
+        `camera`: which camera filmed it; if not given, the one in the file name, else front."""
         file = self.file_for(rel)
-        key = self.key_for(file)
+        camera = camera or camera_from_name(file.name) or DEFAULT_CAMERA
+        if camera not in POSITIONS:
+            raise ValueError(f"camera must be one of {', '.join(POSITIONS)}")
+        key = self.key_for(file, camera)
+        cached = None
         with self.lock:
             for job in self.jobs.values():
                 if job.key == key and job.status != "failed":
                     return job
-            job = VideoJob(id=uuid.uuid4().hex[:10], path=rel, name=file.name, key=key)
+            job = VideoJob(id=uuid.uuid4().hex[:10], path=rel, name=file.name, key=key, camera=camera)
             saved = self.result_file(key)
             if saved.is_file():  # done before (also before a restart): no need to check it again
                 try:
@@ -158,10 +178,13 @@ class VideoJobs:
                     job.status, job.progress, job.summary = "done", 1.0, data["summary"]
                     job.duration_s = data.get("duration_s")
                     job.started, job.finished = data.get("started"), data.get("finished")
+                    cached = job
                 except (OSError, ValueError, KeyError):
                     log.warning("saved result %s is broken; processing the video again", saved.name)
             self.jobs[job.id] = job
-            return job
+        if cached is not None and self.on_done is not None:
+            self.on_done(cached)
+        return job
 
     def list(self) -> list[dict]:
         with self.lock:
@@ -234,7 +257,7 @@ class VideoJobs:
         return True
 
     def _check(self, rt, run: _Run, img, t: float) -> None:
-        """The front camera's detection path (scheduler._step), on one picture at video time t."""
+        """The camera's detection path (scheduler._step), on one picture at video time t."""
         from app.core.scheduler import drop_ignored, flat_horizon, ignore_region, merge_duplicates
 
         s = self._settings()
@@ -247,21 +270,21 @@ class VideoJobs:
             extra = det.predict_extra([ai])[0]
             for d in extra:
                 if d.cls in ("pothole", "speed breaker"):
-                    d.distance_m = ground_distance_m(d.box, w, h, flat_horizon(s, CAMERA), s.camera_height_m, s.hfov_deg)
+                    d.distance_m = ground_distance_m(d.box, w, h, flat_horizon(s, run.camera), s.camera_height_m, s.hfov_deg)
             dets += extra
         dets = merge_duplicates(dets, s.merge_iou)
-        dets = drop_ignored(dets, ignore_region(s, CAMERA), s.ignore_min_inside)
+        dets = drop_ignored(dets, ignore_region(s, run.camera), s.ignore_min_inside)
         for d in dets:
             if d.cls == "traffic light":
                 d.state = light_colour(ai, d.box)
         seg = rt.road_segmenter
-        if seg is not None and s.road_auto and s.road_fps > 0 and t >= run.road_due:
+        if seg is not None and run.camera in ("front", "back") and s.road_auto and s.road_fps > 0 and t >= run.road_due:
             run.road_due = t + 1.0 / s.road_fps
             run.road = seg.predict(ai, t, s.road_min_area)
             run.engine.road = run.road
         tracks = run.tracker.update(dets, t, w, h)
         levels, changed = run.engine.update(tracks, t)
-        road = auto_road(s, CAMERA, run.road, t)
+        road = auto_road(s, run.camera, run.road, t)
         objects = []
         for tr in tracks:
             if tr.last_det_t < t - 1e-6:
@@ -269,8 +292,11 @@ class VideoJobs:
             if tr.conf < s.conf or (tr.group in ROAD_INFO_GROUPS and tr.conf < s.road_info_min_conf):
                 continue
             vehicle_road = road if tr.group in ROAD_MODEL_GROUPS else None
-            if tr.group not in ROAD_INFO_GROUPS and not on_road(s, CAMERA, tr.box, vehicle_road, t, tr.group):
+            if tr.group not in ROAD_INFO_GROUPS and not on_road(s, run.camera, tr.box, vehicle_road, t, tr.group):
                 continue
+            near = near_flag(s, tr.cls, tr.group, tr.distance_m)
+            if near is False and not s.show_far:
+                continue  # far away: no box (and not counted)
             run.shown[tr.track_id] += 1
             if run.shown[tr.track_id] >= MIN_SHOWN:
                 run.seen.setdefault(tr.cls, set()).add(tr.track_id)
@@ -283,12 +309,13 @@ class VideoJobs:
                 "level": levels.get(tr.track_id, "none"),
                 "state": tr.state,
                 "label": tr.label,
+                "near": near,
             })
         st = run.engine.state
         run.frames.append({
             "t": round(t, 3),
             "objects": objects,
-            "warning": {"level": st.level, "text": st.text},
+            "warning": {"level": st.level, "codes": list(st.codes), "text": st.text},
             "road": road.polygons if road is not None else None,
         })
         # A new line only when a warning starts or its level changes (not when only the distance does).
@@ -302,11 +329,12 @@ class VideoJobs:
             return
         job.finished = time.time()
         summary = make_summary(job.name, run.end_s, job.finished - (job.started or job.finished), run.seen, run.events,
-                               self._settings().video_job_fps)
+                               self._settings().video_job_fps, job.camera, run.fps)
         data = {
             "version": RESULT_VERSION,
             "name": job.name,
             "path": job.path,
+            "camera": job.camera,
             "fps": run.fps,
             "width": run.width,
             "height": run.height,
@@ -323,7 +351,12 @@ class VideoJobs:
         tmp.replace(self.result_file(job.key))
         with self.lock:
             job.summary, job.progress, job.status = summary, 1.0, "done"
-        log.info("processed %s: %s", job.name, summary["headline"])
+        log.info("processed %s (%s camera): %s", job.name, job.camera, summary["headline"])
+        if self.on_done is not None:
+            try:
+                self.on_done(job)
+            except Exception:
+                log.exception("after processing %s", job.name)
 
     def _fail(self, job: VideoJob | None, message: str) -> None:
         if self._run is not None:
@@ -334,7 +367,8 @@ class VideoJobs:
                 job.status, job.error, job.finished = "failed", message, time.time()
 
 
-def make_summary(name: str, duration_s: float, took_s: float, seen: dict[str, set], events: list[dict], job_fps: float) -> dict:
+def make_summary(name: str, duration_s: float, took_s: float, seen: dict[str, set], events: list[dict], job_fps: float,
+                 camera: str = DEFAULT_CAMERA, video_fps: float | None = None) -> dict:
     """The result in plain English: what was seen and every warning with its time."""
     counts = Counter({cls: len(ids) for cls, ids in seen.items()})
     seen_text = ", ".join(f"{n} {plural(cls, n)}" for cls, n in counts.most_common()) or "nothing on the road"
@@ -345,7 +379,9 @@ def make_summary(name: str, duration_s: float, took_s: float, seen: dict[str, se
     else:
         warn_text = "no warnings"
     lines = [
-        f"Video: {name}, {clock(duration_s)} long, checked in {took_s:.0f} s ({job_fps:g} pictures per second of video).",
+        f"Video: {name} ({camera} camera), {clock(duration_s)} long"
+        + (f", {video_fps:.0f} fps" if video_fps else "")
+        + f", checked in {took_s:.0f} s ({job_fps:g} pictures per second of video).",
         f"Seen: {seen_text}.",
         f"Warnings: {warn_text}.",
     ]

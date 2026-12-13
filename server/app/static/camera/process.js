@@ -8,6 +8,9 @@ const $ = (id) => document.getElementById(id);
 const COLORS = { none: "#ffffff", caution: "#facc15", danger: "#fb923c", info: "#3b82f6" };
 const LIGHTS = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
 const INFO_CLASSES = new Set(["stop sign", "road sign", "sign board"]);
+const NEAR_COLOR = "#ef4444"; // things closer than their show distance (Advanced > Boxes)
+const CAMERAS = ["front", "back", "left", "right"];
+const cameraIn = (name) => (name.toLowerCase().match(/(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)/) || [])[1];
 let jobs = [];
 let pollTimer = null;
 let result = null; // the result being shown
@@ -44,12 +47,16 @@ async function loadServerVideos() {
     box.replaceChildren();
     if (!videos.length) box.append(el("div", { class: "muted" }, "No videos in the server's videos folder."));
     for (const v of videos) {
+      const pick = el("select", { class: "small", title: "Which camera filmed it" });
+      for (const c of CAMERAS) pick.append(el("option", { value: c }, c));
+      pick.value = cameraIn(v.name) || "front";
       box.append(
         el(
           "div",
           { class: "item" },
           el("div", { class: "grow" }, el("div", { class: "name" }, v.name), el("div", { class: "muted" }, `${v.path} · ${v.size_mb} MB`)),
-          el("button", { class: "small", onclick: () => startJob(v.path) }, "Process"),
+          pick,
+          el("button", { class: "small", onclick: () => startJob(v.path, true, pick.value) }, "Process"),
         ),
       );
     }
@@ -101,7 +108,7 @@ function renderJobs() {
         el(
           "div",
           { class: "grow" },
-          el("div", { class: "name" }, j.name),
+          el("div", { class: "name" }, j.name, el("span", { class: "cam" }, j.camera || "front")),
           el("div", { class: "muted" }, status),
           j.status === "running" || j.status === "queued" ? bar : null,
           j.error ? el("div", { class: "error" }, j.error) : null,
@@ -112,12 +119,12 @@ function renderJobs() {
   }
 }
 
-async function startJob(path, show = true) {
+async function startJob(path, show = true, camera = undefined) {
   try {
     const job = await api("/api/videos/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify({ path, camera }),
     });
     await loadJobs();
     if (!show) return;
@@ -140,39 +147,41 @@ function waitAndShow(id) {
 }
 
 // ---------------- upload ----------------
-// Several videos can be chosen: they are uploaded one after the other and each is queued for
-// processing as soon as it is on the server (the server checks them one by one).
-$("file").addEventListener("change", () => {
-  const files = [...$("file").files];
-  $("file").value = "";
-  if (files.length) uploadAll(files);
-});
+// One button per camera. The video is uploaded with its camera (kept in the file name) and queued
+// for processing as soon as it is on the server (the server checks them one by one).
+for (const input of document.querySelectorAll("input[data-camera]")) {
+  input.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = "";
+    if (files.length) uploadAll(files, input.dataset.camera);
+  });
+}
 
-async function uploadAll(files) {
+async function uploadAll(files, camera) {
   $("upload").hidden = false;
   let done = 0;
   for (const [i, file] of files.entries()) {
     const which = files.length > 1 ? ` (${i + 1} of ${files.length})` : "";
-    $("uploadText").textContent = `Uploading ${file.name}${which}, ${(file.size / 1e6).toFixed(1)} MB…`;
+    $("uploadText").textContent = `Uploading ${file.name} (${camera} camera)${which}, ${(file.size / 1e6).toFixed(1)} MB…`;
     $("uploadBar").style.width = "0%";
     try {
-      const body = await uploadOne(file);
+      const body = await uploadOne(file, camera);
       done++;
-      await startJob(body.path, files.length === 1);
+      await startJob(body.path, false, camera);
     } catch (e) {
       $("uploadText").textContent = `Upload of ${file.name} failed: ${e.message}`;
       return;
     }
   }
   $("uploadText").textContent =
-    `Uploaded ${done} video${done === 1 ? "" : "s"}. The server processes them one by one; see "Processed videos".`;
+    `Uploaded the ${camera} video. The server processes it now; see "Processed videos". Upload the other cameras too.`;
   loadServerVideos();
 }
 
-function uploadOne(file) {
+function uploadOne(file, camera) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", `/api/videos/upload?name=${encodeURIComponent(file.name)}`);
+    xhr.open("PUT", `/api/videos/upload?name=${encodeURIComponent(file.name)}&camera=${camera}`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) $("uploadBar").style.width = `${Math.round((e.loaded / e.total) * 100)}%`;
     };
@@ -292,7 +301,7 @@ async function showResult(id) {
   resultJobId = id;
   resetSound();
   $("resultView").hidden = false;
-  $("resultName").textContent = result.name;
+  $("resultName").textContent = `${result.name} · ${result.camera || "front"} camera`;
   const v = $("video");
   v.src = `/api/videos/file?path=${encodeURIComponent(result.path)}`;
   $("summary").replaceChildren(...result.summary.lines.slice(0, 3).map((l) => el("p", {}, l)));
@@ -396,7 +405,13 @@ function draw() {
   ctx.textBaseline = "bottom";
   for (const o of [...objects].sort((p, q) => (order[p.level] ?? 0) - (order[q.level] ?? 0))) {
     const [x1, y1, x2, y2] = o.box;
-    const color = o.state ? LIGHTS[o.state] : INFO_CLASSES.has(o.cls) ? COLORS.info : COLORS[o.level] || COLORS.none;
+    const color = o.state
+      ? LIGHTS[o.state]
+      : INFO_CLASSES.has(o.cls)
+        ? COLORS.info
+        : o.near
+          ? NEAR_COLOR
+          : COLORS[o.level] || COLORS.none;
     ctx.strokeStyle = color;
     ctx.lineWidth = o.level === "danger" ? 4 : o.level === "caution" ? 3 : 2;
     ctx.strokeRect(ox + x1 * w, oy + y1 * h, (x2 - x1) * w, (y2 - y1) * h);

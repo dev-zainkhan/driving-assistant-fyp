@@ -23,6 +23,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[2]
 COLORS = {"none": (255, 255, 255), "caution": (21, 204, 250), "danger": (60, 146, 251), "info": (246, 130, 59)}  # BGR
 LIGHTS = {"red": (68, 68, 239), "yellow": (21, 204, 250), "green": (94, 197, 34)}
+NEAR = (68, 68, 239)  # red: closer than its show distance (Advanced > Boxes)
 INFO_CLASSES = {"stop sign", "road sign", "sign board"}
 SHEET_H = 640  # height of each picture in the sheet
 
@@ -80,7 +81,8 @@ def draw(img: np.ndarray, frame: dict | None, t: float) -> np.ndarray:
     for o in sorted(frame["objects"], key=lambda o: rank.get(o["level"], 0)):
         x1, y1, x2, y2 = o["box"]
         p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
-        color = LIGHTS.get(o.get("state")) or (COLORS["info"] if o["cls"] in INFO_CLASSES else COLORS.get(o["level"], COLORS["none"]))
+        color = LIGHTS.get(o.get("state")) or (
+            COLORS["info"] if o["cls"] in INFO_CLASSES else NEAR if o.get("near") else COLORS.get(o["level"], COLORS["none"]))
         cv2.rectangle(img, p1, p2, color, 4 if o["level"] == "danger" else 3 if o["level"] == "caution" else 2)
         label = (o.get("label") or o["cls"]) + (f" ({o['state']})" if o.get("state") else "")
         if o.get("distance_m") is not None:

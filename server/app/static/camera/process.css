@@ -34,6 +34,10 @@ button:disabled { opacity: 0.5; }
 }
 .big.file input { display: none; }
 .list { display: flex; flex-direction: column; gap: 8px; }
+.cams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.cams .big { margin: 0; text-align: center; }
+.cam { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #1e3a8a; color: #bfdbfe; margin-left: 6px; }
+select.small { background: #111827; color: #e5e7eb; border: 1px solid #374151; border-radius: 8px; padding: 6px; font-size: 14px; }
 .item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1f2833; }
 .item .grow { flex: 1; min-width: 0; }
 .item .name { font-weight: 600; overflow-wrap: anywhere; }

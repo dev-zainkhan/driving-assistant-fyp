@@ -4,8 +4,12 @@ from __future__ import annotations
 import math
 
 
-def focal_px(frame_width_px: float, hfov_deg: float) -> float:
-    return (frame_width_px / 2) / math.tan(math.radians(hfov_deg) / 2)
+def focal_px(frame_width_px: float, hfov_deg: float, frame_height_px: float = 0) -> float:
+    """Focal length in pixels. `hfov_deg` is the camera's view across the LONG side of the picture,
+    so a phone held upright (portrait video, e.g. 478 x 850) gets the same focal length as held
+    sideways. Before 2026-12-13 the width was used, and portrait videos read about 1.8x too close."""
+    long_side = max(frame_width_px, frame_height_px)
+    return (long_side / 2) / math.tan(math.radians(hfov_deg) / 2)
 
 
 def estimate_distance_m(
@@ -23,4 +27,4 @@ def estimate_distance_m(
     h_px = (box[3] - box[1]) * frame_h
     if h_px < min_box_height_px:
         return None
-    return real_h * focal_px(frame_w, hfov_deg) / h_px
+    return real_h * focal_px(frame_w, hfov_deg, frame_h) / h_px

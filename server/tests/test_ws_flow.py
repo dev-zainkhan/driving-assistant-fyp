@@ -127,7 +127,7 @@ def test_backup_mode_plays_a_video_file(tmp_path):
     vw.release()
     with TestClient(create_app(enable_detector=False)) as c:
         r = c.post("/api/sources/files", json={"left": str(video)})
-        assert r.status_code == 200 and r.json() == {"started": ["left"]}
+        assert r.status_code == 200 and r.json() == {"started": ["left"], "uploaded": []}
         deadline = time.time() + 5
         st = {}
         while time.time() < deadline:

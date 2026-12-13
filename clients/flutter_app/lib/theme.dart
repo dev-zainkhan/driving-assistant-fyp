@@ -10,10 +10,14 @@ const Color kPrimary = Color(0xFF1D4ED8);
 
 const Map<String, Color> kLightColors = {'red': Color(0xFFEF4444), 'yellow': Color(0xFFFACC15), 'green': Color(0xFF22C55E)};
 
-/// Box colour: traffic lights by their lit colour, signs and boards blue, the rest by level.
-Color boxColorFor(String cls, String level, String? state) {
+const Color kNear = Color(0xFFEF4444); // NEAR_COLOR in clients/shared/src/draw.js
+
+/// Box colour: traffic lights by their lit colour, signs and boards blue, near things red, the
+/// rest by level.
+Color boxColorFor(String cls, String level, String? state, [bool? near]) {
   if (cls == 'traffic light' && kLightColors.containsKey(state)) return kLightColors[state]!;
   if (cls == 'stop sign' || cls == 'road sign' || cls == 'sign board') return kInfo;
+  if (near == true) return kNear;
   return levelColor(level);
 }
 

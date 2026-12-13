@@ -39,6 +39,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from app.core.distance import focal_px
 
 SMALL = (160, 90)  # picture size for the jolt (phaseCorrelate)
 FLOW = (320, 180)  # picture size for the optical flow
@@ -195,7 +196,7 @@ def road_speed(prev: np.ndarray, cur: np.ndarray, dt: float, horizon_y: float, c
             return None, int(good.sum())
         x, dy = x[good], dy[good]
     coef, *_ = np.linalg.lstsq(x, dy, rcond=None)
-    focal = (w / 2) / math.tan(math.radians(hfov_deg) / 2)
+    focal = focal_px(w, hfov_deg, h)
     return float(coef[0]) * camera_h * focal / dt, len(dy)
 
 

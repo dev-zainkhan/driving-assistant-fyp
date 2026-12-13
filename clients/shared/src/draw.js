@@ -10,10 +10,17 @@ export const LEVEL_WIDTH = { none: 2, caution: 3, danger: 4, info: 3 };
 /** Box colour of a traffic light: the colour it shows. */
 export const LIGHT_COLORS = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
 
-/** Colour of an object's box: traffic lights by their lit colour, everything else by level. */
+/** Box colour of a thing closer than its show distance (server `near`, Advanced > Boxes). */
+export const NEAR_COLOR = "#ef4444";
+
+/**
+ * Colour of an object's box: traffic lights by their lit colour, signs blue, things that are near
+ * (`near: true`, 2026-12-13) red, everything else by level.
+ */
 export function boxColor(o) {
   if (o.cls === "traffic light" && o.state && LIGHT_COLORS[o.state]) return LIGHT_COLORS[o.state];
   if (o.cls === "stop sign" || o.cls === "road sign" || o.cls === "sign board") return LEVEL_COLORS.info;
+  if (o.near) return NEAR_COLOR;
   return LEVEL_COLORS[o.level] ?? LEVEL_COLORS.none;
 }
 

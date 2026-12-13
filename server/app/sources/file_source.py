@@ -64,9 +64,10 @@ def cache_path(src: Path, w: int, h: int) -> Path:
 
 
 class FileSource(threading.Thread):
-    def __init__(self, rt: "Runtime", position: str, path: Path) -> None:
+    def __init__(self, rt: "Runtime", position: str, path: Path, replay: bool = False) -> None:
         super().__init__(name=f"file-{position}", daemon=True)
         self.rt, self.position, self.path = rt, position, path
+        self.replay = replay  # send each picture's time in the video (for the saved boxes)
         self._halt = threading.Event()
 
     def stop(self) -> None:
@@ -94,9 +95,21 @@ class FileSource(threading.Thread):
         interval = 1.0 / max(1, s.stream_fps)
         quality = int(s.jpeg_quality * 100)
         seq, next_t, fails = 0, time.monotonic(), 0
+
+        def video_fps(c) -> float:
+            f = c.get(cv2.CAP_PROP_FPS) or 0
+            return f if 1 <= f <= 240 else float(s.stream_fps)
+
+        src_fps = video_fps(cap)
+        idx, play_t = -1, 0.0  # picture last read; video time due now (plays in real time)
         try:
             while not self._halt.is_set():
+                # A video above stream_fps (e.g. 60 fps): skip pictures, so it plays in real time.
+                while (idx + 2) / src_fps <= play_t and cap.grab():
+                    idx += 1
                 ok, img = cap.read()
+                if ok:
+                    idx += 1
                 if not ok:
                     fails += 1
                     if fails > 3:
@@ -114,12 +127,14 @@ class FileSource(threading.Thread):
                         source = cached if cached.exists() else self.path
                         cap.release()
                         cap = cv2.VideoCapture(str(source))
+                        src_fps, idx, play_t = video_fps(cap), -1, 0.0
                         log.info("now playing the small copy of %s", self.path.name)
                         continue
                     # loop: seek back to the start; some formats cannot seek, so open the file again
                     if fails > 1 or not cap.set(cv2.CAP_PROP_POS_FRAMES, 0):
                         cap.release()
                         cap = cv2.VideoCapture(str(source))
+                    idx, play_t = -1, 0.0
                     continue
                 fails = 0
                 frame = fit(img, w, h)
@@ -127,8 +142,10 @@ class FileSource(threading.Thread):
                     writer.write(frame)
                 ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
                 if ok and self.rt.loop is not None:
-                    self.rt.loop.call_soon_threadsafe(self.rt.ingest, self.position, seq, time.time() * 1000, buf.tobytes())
+                    video_t = idx / src_fps if self.replay else None
+                    self.rt.loop.call_soon_threadsafe(self.rt.ingest, self.position, seq, time.time() * 1000, buf.tobytes(), video_t)
                     seq += 1
+                play_t += interval
                 next_t += interval
                 delay = next_t - time.monotonic()
                 if delay > 0:
@@ -148,7 +165,10 @@ class FileSourceManager:
         self.rt = rt
         self.sources: dict[str, tuple[FileSource, str]] = {}
 
-    async def start(self, mapping: dict[str, str]) -> list[str]:
+    async def start(self, mapping: dict[str, str], replays: dict | None = None) -> list[str]:
+        """Play videos as cameras. `replays` (camera -> app.core.replay.Replay): play that video
+        with its saved boxes instead of running detection on it."""
+        replays = replays or {}
         started = []
         for pos, path in mapping.items():
             p = resolve_video(path)
@@ -159,7 +179,9 @@ class FileSourceManager:
             self.stop(pos, notify=False)
             session = self.rt.new_session_id()
             await self.rt.register_camera(pos, CameraConn(session_id=session, source="file", video_name=p.name))
-            src = FileSource(self.rt, pos, p)
+            if pos in replays:
+                self.rt.replays[pos] = replays[pos]
+            src = FileSource(self.rt, pos, p, replay=pos in replays)
             self.sources[pos] = (src, session)
             src.start()
             started.append(pos)
@@ -167,6 +189,7 @@ class FileSourceManager:
 
     def stop(self, pos: str, notify: bool = True) -> None:
         item = self.sources.pop(pos, None)
+        self.rt.replays.pop(pos, None)
         if item is None:
             return
         src, session = item

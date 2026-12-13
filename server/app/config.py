@@ -14,6 +14,7 @@ DB_FILE = DATA_DIR / "driving_assistant.db"  # SQLite: settings + incidents
 INCIDENTS_DIR = DATA_DIR / "incidents"  # one folder per incident (videos, front picture)
 VIDEO_JOBS_DIR = DATA_DIR / "video_jobs"  # results of processed video files (app/core/video_jobs.py)
 UPLOADS_DIR = VIDEOS_DIR / "uploads"  # videos uploaded from a phone to be processed
+DOWNLOADS_DIR = REPO_DIR / "demo_results" / "downloads"  # files for phones on the Wi-Fi: <laptop>:8000/downloads/
 REACT_DIST = REPO_DIR / "clients" / "react-web" / "dist"  # built dashboard, served at /app
 
 

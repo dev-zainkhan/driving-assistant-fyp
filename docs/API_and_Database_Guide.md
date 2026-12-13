@@ -70,15 +70,15 @@ PATCH errors (status 400): `UNKNOWN_SETTING`, `UNKNOWN_OBJECT`, `NOT_EDITABLE` (
 | --- | --- | --- | --- | --- |
 | `GET /api/sources/videos` | Video files in the `videos/` folder (path, name, size) | `list_videos()` | `listVideos()` | Backup mode panel (`BackupMode.jsx`), React Native settings, video processing page ("Videos on the server") |
 | `GET /api/sources/files` | Which cameras are playing a server video now | `file_sources_status()` | `getFileSources()` | Backup mode panel |
-| `POST /api/sources/files` | Start videos as cameras: `{"front": "videos/demo/road_1.mp4", "back": "videos/demo/road_2.mp4"}` | `start_file_sources()` | `startFileSources(files)` | Backup mode panel, `start_test_server.bat` |
+| `POST /api/sources/files` | Start videos as cameras: `{"front": "videos/demo/road_1.mp4", "back": "videos/demo/road_2.mp4"}`. With `?backup=true` only on cameras that have no uploaded video (those play their upload) | `start_file_sources()` | `startFileSources(files)` | Backup mode panel, `start_test_server.bat` (with `backup=true`) |
 | `DELETE /api/sources/files` | Stop all server videos | `stop_file_sources()` | `stopFileSources()` | Backup mode panel |
 
 ### 2.5 Whole video processing (the /camera page)
 
 | API | What it does | Server function | Client function | Used where |
 | --- | --- | --- | --- | --- |
-| `PUT /api/videos/upload?name=clip.mp4` | Upload one whole video; the request body is the raw file. Saved in `videos/uploads/` (limit `video_upload_max_mb`, 500 MB) | `upload_video()` | `uploadOne()` in `process.js` | Video processing page, "Choose videos" |
-| `POST /api/videos/jobs` | Process a video: `{"path": "videos/demo/road_1.mp4"}`. The same file with the same settings is not processed twice | `add_video_job()` | `startJob()` in `process.js` | "Process" button; after each upload |
+| `PUT /api/videos/upload?name=clip.mp4&camera=back` | Upload one whole video for one camera; the request body is the raw file. Saved in `videos/uploads/` with the camera in its name (limit `video_upload_max_mb`, 500 MB) | `upload_video()` | `uploadOne()` in `process.js` | Video processing page, "Front / Back / Left / Right video" buttons |
+| `POST /api/videos/jobs` | Process a video as a camera: `{"path": "videos/demo/road_1.mp4", "camera": "front"}`. The same file, camera and settings are not processed twice. When the newest upload of a camera is done, it plays in the apps as that camera with the saved boxes | `add_video_job()` | `startJob()` in `process.js` | "Process" button (with a camera list); after each upload |
 | `GET /api/videos/jobs` | All jobs (queued, running, done, failed) with progress and summary | `list_video_jobs()` | `loadJobs()` in `process.js` | "Processed videos" list; `server/tools/video_job_report.py` |
 | `GET /api/videos/jobs/{id}` | One job and its progress (0 to 1) | `get_video_job()` | `waitAndShow()` in `process.js` | Progress while a video is being checked |
 | `GET /api/videos/jobs/{id}/result` | Boxes and warnings for every checked picture, the warning list (`events`) and the English report | `video_job_result()` | `showResult()` in `process.js` | Result player; `video_job_report.py` (picture sheets) |
@@ -133,7 +133,7 @@ Server function: `ws_viewer.py`. Used by `DrivingAssistantClient.open()` in `cli
 | App → server | `subscribe` | `video`: `auto` (front always, others only with a warning), `all` or `none` |
 | Server → app | `welcome` | Sent once: protocol version, cameras online, all settings |
 | Server → app | Binary frame | The phone's JPEG, forwarded unchanged (never re-encoded) with camera, number and times |
-| Server → app | `overlay` | After each picture: boxes (0 to 1), class, distance, level (none, caution, danger, info), road area, traffic light colour, sign labels |
+| Server → app | `overlay` | After each picture: boxes (0 to 1), class, distance, level (none, caution, danger, info), `near` (closer than its show distance: drawn red; far things are not sent), road area, traffic light colour, sign labels |
 | Server → app | `warning_state` | When a camera's warning changes: level, codes, text ("Person ahead, 5 m") |
 | Server → app | `camera_status` | A camera came online or went offline |
 | Server → app | `stats` | Once per second: fps, checks per second, delay, GPU, battery |
@@ -152,6 +152,7 @@ All box positions are 0 to 1 of the picture, so any screen size works. The apps 
 | `/camera` | Video processing page: give videos, they are checked one by one, then played with boxes, warnings, sounds and a report |
 | `/camera/live.html` | Live phone camera page (a phone becomes front, left, right or back camera) |
 | `/debug` | Team debug page |
+| `/downloads/` | APKs, this guide and processed videos for a phone on the same Wi-Fi |
 | `/docs` | Automatic API page (try every REST API) |
 
 ## 5. The database

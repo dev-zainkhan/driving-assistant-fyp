@@ -134,7 +134,7 @@ class Settings(BaseModel):
     det_fps: CameraRates = Field(default_factory=CameraRates)
     camera_on: dict[str, bool] = Field(default_factory=lambda: {p: True for p in POSITIONS})
     include_other_vehicles: bool = True  # bus, truck, motorcycle, bicycle -> vehicle
-    hfov_deg: float = 70
+    hfov_deg: float = 67  # across the long side of the picture (Galaxy A16 main camera, about 26 mm)
     hold_seconds: float = 1.0
     caution_factor: float = 1.5
     confirm_detections: int = 2  # seen in N consecutive detections before warning
@@ -334,6 +334,15 @@ class Settings(BaseModel):
     video_job_fps: float = Field(10, gt=0, le=30)  # pictures checked per second of video
     video_job_max_s: float = Field(600, gt=0, le=3600)  # longer videos are cut here
     video_upload_max_mb: float = Field(500, gt=0, le=4000)  # biggest video a phone may upload
+    # Boxes (2026-12-13): only things closer than these get a box (red in the apps); farther ones
+    # are not sent at all, so no white boxes on far things. show_far = True shows them again.
+    show_far: bool = False
+    show_car_m: float = Field(20, gt=0, le=100)  # car, bus, truck
+    show_bike_m: float = Field(15, gt=0, le=100)  # motorcycle, bicycle
+    show_person_m: float = Field(12, gt=0, le=100)
+    # Uploaded videos (with their camera), once processed, play in the apps as that camera with
+    # the saved boxes; the server's own videos are only the backup for cameras without one.
+    replay_uploads: bool = True
 
 
 IncidentCause = Literal["sudden_brake", "hard_jolt", "saved_by_driver"]  # slide 46

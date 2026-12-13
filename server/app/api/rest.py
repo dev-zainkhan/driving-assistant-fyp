@@ -288,17 +288,22 @@ def file_sources_status(request: Request) -> dict:
 
 
 @router.post("/sources/files")
-async def start_file_sources(request: Request, body: dict[str, str]) -> dict:
+async def start_file_sources(request: Request, body: dict[str, str], backup: bool = False) -> dict:
+    """Play server videos as cameras. `?backup=true` (test mode): only for cameras that have no
+    uploaded video; those play their newest upload with its saved boxes instead (app/core/replay.py)."""
     bad = [k for k in body if k not in POSITIONS]
     if bad:
         raise HTTPException(400, detail={"code": "BAD_POSITION", "message": f"unknown positions: {bad}"})
     if not body:
         raise HTTPException(400, detail={"code": "EMPTY", "message": "give at least one position: path"})
+    rt = _rt(request)
+    uploaded = rt.replay_uploads() if backup else []
+    wanted = {pos: path for pos, path in body.items() if pos not in uploaded}
     try:
-        started = await _rt(request).file_sources.start(body)
+        started = await rt.file_sources.start(wanted) if wanted else []
     except FileNotFoundError as e:
         raise HTTPException(404, detail={"code": "NOT_FOUND", "message": str(e)})
-    return {"started": started}
+    return {"started": started, "uploaded": sorted(uploaded)}
 
 
 @router.delete("/sources/files")
@@ -308,24 +313,28 @@ def stop_file_sources(request: Request) -> dict:
 
 
 # ---------------- whole video files (page /camera/process.html, app/core/video_jobs.py) ----------------
-def _safe_video_name(name: str) -> str:
-    """A safe file name for an uploaded video: letters, digits, dot, dash and underscore only."""
+def _safe_video_name(name: str, camera: str | None = None) -> str:
+    """A safe file name for an uploaded video: letters, digits, dot, dash and underscore only.
+    With a camera it goes after the time: 2026-12-13_140909_back_clip.mp4 (app/core/replay.py)."""
     base = "".join(c if c.isalnum() or c in "._-" else "_" for c in (name or "").strip())[-60:].lstrip(".")
     suffix = "." + base.rsplit(".", 1)[-1].lower() if "." in base else ""
     if suffix not in VIDEO_EXTS:
         raise _bad("BAD_VIDEO", f"not a video file (use one of {', '.join(sorted(VIDEO_EXTS))})")
-    return f"{datetime.now():%Y-%m-%d_%H%M%S}_{base}"
+    return f"{datetime.now():%Y-%m-%d_%H%M%S}_{camera + '_' if camera else ''}{base}"
 
 
 @router.put("/videos/upload", status_code=201)
-async def upload_video(request: Request, name: str) -> dict:
-    """The raw video file is the request body (no form encoding). Saved in videos/uploads/."""
+async def upload_video(request: Request, name: str, camera: str | None = None) -> dict:
+    """The raw video file is the request body (no form encoding). Saved in videos/uploads/.
+    `camera` (front, back, left, right): which camera filmed it; kept in the file name."""
     import anyio
 
     from app.config import UPLOADS_DIR
 
+    if camera is not None and camera not in POSITIONS:
+        raise _bad("BAD_POSITION", "camera must be front, back, left or right")
     limit = _rt(request).settings.video_upload_max_mb * 1e6
-    target = UPLOADS_DIR / _safe_video_name(name)
+    target = UPLOADS_DIR / _safe_video_name(name, camera)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".part")
     size = 0
@@ -341,7 +350,8 @@ async def upload_video(request: Request, name: str) -> dict:
         tmp.replace(target)
     finally:
         tmp.unlink(missing_ok=True)
-    return {"path": target.relative_to(REPO_DIR).as_posix(), "name": target.name, "size_mb": round(size / 1e6, 1)}
+    return {"path": target.relative_to(REPO_DIR).as_posix(), "name": target.name, "size_mb": round(size / 1e6, 1),
+            "camera": camera}
 
 
 @router.get("/videos/jobs")
@@ -352,12 +362,16 @@ def list_video_jobs(request: Request) -> dict:
 
 @router.post("/videos/jobs", status_code=202)
 def add_video_job(request: Request, body: dict[str, Any]) -> dict:
-    """Process a video from the videos/ folder: {"path": "videos/demo/road_1.mp4"}."""
+    """Process a video from the videos/ folder: {"path": "videos/demo/road_1.mp4", "camera": "back"}.
+    Without "camera": the one in the file name, else front."""
     path = body.get("path")
     if not isinstance(path, str) or not path:
         raise _bad("NO_PATH", 'give {"path": "videos/..."}')
+    camera = body.get("camera")
+    if camera is not None and camera not in POSITIONS:
+        raise _bad("BAD_POSITION", "camera must be front, back, left or right")
     try:
-        return _rt(request).video_jobs.add(path).to_json()
+        return _rt(request).video_jobs.add(path, camera).to_json()
     except ValueError as e:
         raise _bad("NOT_FOUND", str(e), 404)
 

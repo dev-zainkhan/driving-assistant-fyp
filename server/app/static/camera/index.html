@@ -38,11 +38,17 @@
 
   <section class="card">
     <h2>1. Upload from this phone</h2>
-    <label class="big file">
-      Choose videos
-      <input id="file" type="file" accept="video/*" multiple>
-    </label>
-    <div class="muted">You can choose several: they are uploaded, then processed one by one.</div>
+    <div class="muted">Pick each camera's video with its button. Each is uploaded, then checked as that
+      camera (front says "ahead", back "behind", left and right "on left / on right").</div>
+    <div class="cams">
+      <label class="big file">Front video<input type="file" accept="video/*" data-camera="front"></label>
+      <label class="big file">Back video<input type="file" accept="video/*" data-camera="back"></label>
+      <label class="big file">Left video<input type="file" accept="video/*" data-camera="left"></label>
+      <label class="big file">Right video<input type="file" accept="video/*" data-camera="right"></label>
+    </div>
+    <div class="muted">When they are processed, open the app with the normal address (without
+      /camera): each camera plays its newest uploaded video with the saved boxes. The server's own
+      videos play only on cameras without an uploaded video.</div>
     <div id="upload" hidden>
       <div class="muted" id="uploadText"></div>
       <div class="bar"><div id="uploadBar"></div></div>

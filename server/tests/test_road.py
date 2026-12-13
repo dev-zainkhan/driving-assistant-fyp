@@ -97,7 +97,7 @@ def test_people_on_the_model_road_warn_and_people_beside_it_do_not():
 
 def test_person_ahead_above_the_lane_area_warns_with_the_road_model():
     """Clean test hezx (1) / wr0x (7): feet at y 0.70, just above the Lane setup area (top 0.725)."""
-    s = Settings()
+    s = Settings(hfov_deg=70)  # the dashcam of this picture (5.9 m ahead)
     s.zones["front_people"].polygon = [(0.244, 1.0), (0.816, 1.0), (0.576, 0.725), (0.484, 0.725)]
     g = np.zeros((GRID_H, GRID_W), bool)
     g[int(0.45 * GRID_H) :, int(0.2 * GRID_W) : int(0.8 * GRID_W)] = True

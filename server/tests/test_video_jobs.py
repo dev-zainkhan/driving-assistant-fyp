@@ -155,3 +155,38 @@ def test_rest_upload_job_result_and_file(tmp_path, monkeypatch):
         big = Settings(video_upload_max_mb=0.00001)
         rt.settings = big
         assert c.put("/api/videos/upload?name=b.avi", content=data).status_code == 413
+
+
+def test_upload_for_a_camera_is_processed_as_it_and_then_plays_as_it(tmp_path, monkeypatch):
+    """2026-12-13: the camera is kept in the upload's name, the job uses that camera's rules, and
+    once processed the video plays as that camera with its saved boxes (no detection on it)."""
+    from app.sources import file_source
+
+    app = create_app(enable_detector=False)
+    rt = app.state.runtime
+    (tmp_path / "videos").mkdir()
+    rt.video_jobs.repo_dir = tmp_path
+    rt.video_jobs.results_dir = tmp_path / "results"
+    monkeypatch.setattr("app.config.UPLOADS_DIR", tmp_path / "videos" / "uploads")
+    monkeypatch.setattr(rest, "REPO_DIR", tmp_path)
+    monkeypatch.setattr(file_source, "REPO_DIR", tmp_path)
+    data = write_video(tmp_path / "clip.avi", seconds=0.5).read_bytes()
+    with TestClient(app) as c:
+        assert c.put("/api/videos/upload?name=a.avi&camera=roof", content=data).status_code == 400
+        up = c.put("/api/videos/upload?name=clip.avi&camera=back", content=data).json()
+        assert "_back_clip" in up["name"] and up["camera"] == "back"
+        job = c.post("/api/videos/jobs", json={"path": up["path"]}).json()
+        assert job["camera"] == "back"  # read from the file name
+        assert c.post("/api/videos/jobs", json={"path": up["path"], "camera": "roof"}).status_code == 400
+        run_all(rt.video_jobs, SimpleNamespace(detector=FakeDetector(), road_segmenter=None))
+        res = c.get(f"/api/videos/jobs/{job['id']}/result").json()
+        assert res["camera"] == "back" and "(back camera)" in res["summary"]["lines"][0]
+        for _ in range(40):  # the replay starts on the event loop
+            if "back" in rt.replays:
+                break
+            time.sleep(0.05)
+        assert "back" in rt.replays and c.get("/api/sources/files").json()["running"] == {"back": up["name"]}
+        # test mode's server videos: not on the camera that has an uploaded video
+        demo = write_video(tmp_path / "videos" / "demo.avi", seconds=0.5)
+        r = c.post("/api/sources/files?backup=true", json={"back": "videos/demo.avi", "left": "videos/demo.avi"}).json()
+        assert r == {"started": ["left"], "uploaded": ["back"]} and demo.is_file()
