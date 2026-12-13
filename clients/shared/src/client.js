@@ -219,10 +219,6 @@ export class DrivingAssistantClient {
     return this.request("GET", "/api/health");
   }
 
-  getMeta() {
-    return this.request("GET", "/api/meta");
-  }
-
   getStatus() {
     return this.request("GET", "/api/status");
   }
@@ -286,10 +282,6 @@ export class DrivingAssistantClient {
   /** DEMO ONLY: save a sample incident from the test videos (until the real recorder exists). */
   createSampleIncident(cause = "sudden_brake") {
     return this.request("POST", "/api/incidents/sample", { cause });
-  }
-
-  getDatabaseSummary() {
-    return this.request("GET", "/api/database");
   }
 
   listVideos() {

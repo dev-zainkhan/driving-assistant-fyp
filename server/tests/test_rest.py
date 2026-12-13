@@ -17,13 +17,11 @@ def test_health():
         assert body["detector"] == "disabled"
 
 
-def test_meta():
+def test_unused_routes_are_gone():
+    """2026-12-13: /api/meta and /api/database were removed (no app used them)."""
     with make_client() as c:
-        body = c.get("/api/meta").json()
-        assert body["positions"] == ["front", "left", "right", "back"]
-        assert "person" in body["classes"] and "car" in body["classes"]
-        assert body["protocol"] == 1
-        assert "PERSON_AHEAD" in body["warning_codes"]
+        assert c.get("/api/meta").status_code == 404
+        assert c.get("/api/database").status_code == 404
 
 
 def test_settings_defaults():
@@ -37,7 +35,7 @@ def test_settings_defaults():
 def test_openapi_lists_routes():
     with make_client() as c:
         paths = c.get("/openapi.json").json()["paths"]
-        assert "/api/health" in paths and "/api/meta" in paths
+        assert "/api/health" in paths and "/api/playlist" in paths and "/api/meta" not in paths
 
 
 def test_pages_are_not_cached_but_api_is_untouched():

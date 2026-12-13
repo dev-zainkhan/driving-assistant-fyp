@@ -38,11 +38,6 @@ def health(request: Request) -> dict:
     }
 
 
-@router.get("/meta")
-def meta() -> dict:
-    return protocol.meta()
-
-
 @router.get("/status")
 def status(request: Request) -> dict:
     return _rt(request).status_json()
@@ -265,13 +260,6 @@ def create_sample_incident(request: Request, body: dict[str, Any] | None = None)
     if rt.loop is not None:
         rt.loop.call_soon_threadsafe(rt.broadcaster.publish_json, msg)
     return rt.db.get_incident(iid).model_dump(mode="json")
-
-
-@router.get("/database")
-def database_summary(request: Request) -> dict:
-    """Rows per table: handy to show in the demo that the database is real."""
-    db = _rt(request).db
-    return {"file": db.path.name, "tables": db.table_counts()}
 
 
 @router.get("/sources/videos")

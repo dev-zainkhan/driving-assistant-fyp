@@ -192,9 +192,9 @@ def test_incidents_api(temp_database):
         assert c.get(f"/api/incidents/{iid}").status_code == 404
 
 
-def test_database_summary_and_advanced():
+def test_database_rows_and_advanced():
     with client() as c:
-        tables = c.get("/api/database").json()["tables"]
+        tables = c.app.state.runtime.db.table_counts()
         assert tables["object_settings"] == 7
         adv = c.get("/api/settings/advanced").json()
         hold = next(a for a in adv if a["name"] == "hold_seconds")

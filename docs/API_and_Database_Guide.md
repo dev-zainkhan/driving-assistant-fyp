@@ -36,9 +36,7 @@ Columns: the HTTP method and path, what it does, the Python function in `rest.py
 | API | What it does | Server function | Client function | Used where |
 | --- | --- | --- | --- | --- |
 | `GET /api/health` | Is the server alive? Returns `status`, GPU (`device`), model, detector state (`ready`, `loading`, `stalled`...), protocol version and laptop battery (`power`) | `health()` | `getHealth()` | Start screen of every app (checks the address before starting), System check (setup), System status screen; React Native and Flutter setup screens |
-| `GET /api/meta` | Lists camera positions, object classes, warning codes and the protocol version, so apps do not hard-code them | `meta()` | `getMeta()` | Ready in the client for new apps; no screen calls it today |
 | `GET /api/status` | Each camera: online or offline, pictures per second in, checks per second, delay in ms, source (phone or file) | `status()` | `getStatus()` | Phone camera page (`camera.js`), Flutter; the apps get the same numbers live from the `stats` WebSocket message |
-| `GET /api/database` | Rows in every database table, e.g. `{"tables": {"incidents": 6, ...}}` | `database_summary()` | `getDatabaseSummary()` | For the demo, to show the database is real: open it in a browser |
 
 ### 2.2 Settings
 
@@ -180,7 +178,7 @@ There are **12 tables**: 1 for the version, 8 for settings and 3 for saved incid
 | 11 | `incident_videos` | 20 | One video per camera per incident (slide 47) |
 | 12 | `incident_warnings` | 104 | Warnings that came before an incident (slide 47) |
 
-(Rows counted on 2026-12-13 with `GET /api/database`.)
+(Rows counted on 2026-12-13 in the database file.)
 
 ### 5.1 schema_version
 
@@ -328,6 +326,5 @@ Keeps every threshold out of the code (the rule: no hard-coded numbers). Shown o
 | `PATCH /api/settings`, both resets | Write the same settings tables |
 | `GET /api/settings/advanced` | `advanced_settings` (plus ranges from the code) |
 | `/api/incidents...` | `incidents`, `incident_videos`, `incident_warnings` |
-| `GET /api/database` | Counts rows of all tables |
 
 **Not in the database:** processed video results are JSON files in `server/data/video_jobs/<key>.json`. The key includes the file and all settings, so a settings change makes the video get checked again. Incident videos are in `server/data/incidents/<id>/`.

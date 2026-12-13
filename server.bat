@@ -5,6 +5,8 @@ REM   server.bat normal   real server: phones send their camera frames (shows th
 REM   server.bat test     test server: the videos chosen on /camera (backup videos by default) play as the 4 cameras
 REM   server.bat stop     stops the server on port 8000
 setlocal
+REM No __pycache__ folders next to the code (asked 2026-12-13).
+set "PYTHONDONTWRITEBYTECODE=1"
 set "PY=%~dp0.venv\Scripts\python.exe"
 set "HELPER=%~dp0server\tools\server_helper.py"
 set "MODE=%~1"

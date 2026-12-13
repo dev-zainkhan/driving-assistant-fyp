@@ -13,7 +13,7 @@ Byte fixtures used by both the Python and the JavaScript tests:
 Notes added during implementation:
 
 - `GET /api/health` also returns `"detector": "ready" | "loading" | "disabled" | "error" | "stalled"` and `"protocol": 1`. `stalled` = the inference loop has not run for 5 s.
-- `GET /api/meta` also returns `"levels"` and `"server_version"`.
+- `GET /api/meta` and `GET /api/database` were removed on 2026-12-13 (no app used them).
 - `GET /api/status` returns `{"cameras": {"front": {"status": "online", "in_fps": 29.7, "det_fps": 19.8, "latency_ms": 140, "infer_ms": 11.2, "source": "phone" | "file", "video_name": "..."}, ...}, "gpu": "cuda:0"}`. All four positions are always present.
 - Settings has extra tuning fields (zones, real heights, smoother and approach values) so no threshold is hard-coded.
 - `settings.zones["<camera>_<people|vehicles>"]` is `{x_min, x_max, y_min, y_max, polygon}`. When `polygon` (a list of `[x, y]` corners, normalised) is set, an object is in the zone when its bottom-centre point is inside the polygon. Front and back use a lane trapezoid (wide at the bottom of the frame, narrow at the horizon) so cars parked at the roadside do not warn. Left and right use the y band (lower 70%).
@@ -152,7 +152,6 @@ Each sample is `[t_ms, ax, ay, az, gx, gy, gz]`: `t_ms` on the same clock as `ca
 | Method | Path | Phase | Purpose | Response |
 | --- | --- | --- | --- | --- |
 | GET | `/api/health` | 1 | Liveness and GPU check | `{"status":"ok","device":"cuda:0","model":"yolov8n.pt"}` |
-| GET | `/api/meta` | 1 | Positions, classes, warning codes, protocol version, so clients do not hard-code them | `{"positions":[...],"classes":[...],"warning_codes":{...},"protocol":1}` |
 | GET | `/api/status` | 1 | Per-camera online state, fps, latency | same shape as `stats` |
 | GET | `/api/settings` | 1 | Current settings | `Settings` object |
 | PATCH | `/api/settings` | 2 | Partial update, validated | updated `Settings` |
@@ -189,7 +188,6 @@ Settings are stored in SQLite on the laptop. Every client sees the same values.
 | GET | `/api/incidents?limit=100` | | `{"count": 3, "incidents": [Incident]}` newest first, `warnings` left empty |
 | GET | `/api/incidents/{id}` | | `Incident` with `warnings` |
 | DELETE | `/api/incidents/{id}` | | `204`, also deletes its videos folder |
-| GET | `/api/database` | | `{"file": "driving_assistant.db", "tables": {"object_settings": 7, ...}}` rows per table |
 | GET | `/api/incidents/{id}/video/{camera}` | | the camera's video file (WebM VP8, plays in browsers) |
 | GET | `/api/incidents/{id}/picture` | | front picture (JPEG) for the incident list |
 | POST | `/api/incidents` | `{"cause": "saved_by_driver"}` | `202 {"saving": true}`: saves the last `record_seconds` of every camera; an `incident` message follows when the videos are written. `409 NOT_SAVED` if nothing is recorded yet or one was saved within `incident_cooldown_s` |
