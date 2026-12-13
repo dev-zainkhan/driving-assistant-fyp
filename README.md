@@ -5,6 +5,8 @@ road; a server on a laptop finds cars, people, potholes, speed breakers, traffic
 sign boards (English and Urdu), works out their distance, and warns the driver with colours and a
 voice. Apps show the four cameras with the boxes and warnings.
 
+**AI assistants and new team members: read [AGENTS.md](AGENTS.md) first** (the knowledge base: how it works, rules, state, what is open).
+
 The full guide (every API with its URL, the database, the flow, the models and the libraries) is
 **[docs/index.html](docs/index.html)**: open it in a browser.
 
