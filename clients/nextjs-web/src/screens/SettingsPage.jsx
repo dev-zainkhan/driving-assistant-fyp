@@ -91,9 +91,6 @@ export function SettingsPage({ da, go, onDisconnect }) {
           <button className="lp-row" onClick={() => go("status")}>
             System status <Icon name="chevron" />
           </button>
-          <button className="lp-row" onClick={() => go("lane")}>
-            Lane setup <Icon name="chevron" />
-          </button>
           <button className="lp-row" onClick={() => go("advanced")}>
             Advanced <Icon name="chevron" />
           </button>

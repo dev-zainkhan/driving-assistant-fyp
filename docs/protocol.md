@@ -238,7 +238,7 @@ New setting: `peripheral_side_factor` (1.5). With the vision type "peripheral vi
 
 - Approach speed is the slope of a straight line fitted through the distances of the last `approach_window_s` (now 1.0 s, at least 4 points). Using only the first and last point turned box-size noise into fake "approaching fast" warnings.
 - Once a warning code is orange it stays orange for `hold_seconds` after its last orange detection, so the colour does not flicker between orange and yellow.
-- Lane zones are set per camera in the dashboard (Settings > Lane setup) and saved with `PATCH /api/settings` as `zones.<camera>_vehicles.polygon` and `zones.<camera>_people.polygon`. The default lane assumes the horizon at 45% of the picture height; a phone tilted down needs it lower.
+- Lane zones (default lane per camera; the apps' Lane setup screen was removed on 2026-12-14 to keep the apps simple, change them with PATCH /api/settings if needed) are saved with `PATCH /api/settings` as `zones.<camera>_vehicles.polygon` and `zones.<camera>_people.polygon`. The default lane assumes the horizon at 45% of the picture height; a phone tilted down needs it lower.
 - Backup mode fits frames into the stream size with black bars (never stretched) and keeps a small cached copy of HD videos in `server/data/video_cache/`.
 
 ### Closing-speed rule for vehicles ahead and behind (2026-11-20)

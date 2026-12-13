@@ -21,7 +21,9 @@ const CAMERAS = [
 export function formatWhen(iso) {
   const d = new Date(iso);
   const two = (n) => String(n).padStart(2, "0");
-  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} · ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} · ${two(d.getHours())}:${two(
+    d.getMinutes()
+  )}`;
 }
 
 /** Seconds as m:ss. */

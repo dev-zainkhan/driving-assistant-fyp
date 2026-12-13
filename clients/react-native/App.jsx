@@ -11,7 +11,7 @@ import {
   SystemCheckScreen,
   VisionTypeScreen,
 } from "./src/screens/SetupScreens";
-import { AdvancedScreen, LaneSetupScreen } from "./src/screens/TuningScreens";
+import { AdvancedScreen } from "./src/screens/TuningScreens";
 import { C } from "./src/theme";
 import { useDrivingAssistant } from "./src/useDrivingAssistant";
 
@@ -36,7 +36,7 @@ export const BACK = {
  * App map (slide 4), the same as the React app:
  *   Start -> Vision type (first time only) -> System check -> Camera not found? -> Live view
  *   Live view -> tap -> Windscreen mirror | Settings
- *   Settings -> Detection & alerts | Vision type | System status | Lane setup | Advanced | Saved incidents
+ *   Settings -> Detection & alerts | Vision type | System status | Advanced | Saved incidents
  */
 export default function App() {
   const [stored, setStored] = useState(null); // { server, setupDone } once read from storage
@@ -119,7 +119,7 @@ function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
       if (page === "start") return onDisconnect();
       setNav((cur) => ({ page, param, n: cur.n + 1 }));
     },
-    [onDisconnect],
+    [onDisconnect]
   );
   const { page, param, n } = nav;
 
@@ -148,7 +148,6 @@ function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
           {page === "alerts" && <AlertsScreen da={da} go={go} />}
           {page === "vision" && <VisionTypeScreen da={da} go={go} />}
           {page === "status" && <StatusScreen da={da} go={go} />}
-          {page === "lane" && <LaneSetupScreen da={da} go={go} />}
           {page === "advanced" && <AdvancedScreen da={da} go={go} />}
           {page === "incidents" && <IncidentsScreen da={da} go={go} />}
           {page === "playback" && <PlaybackScreen da={da} go={go} id={param} />}

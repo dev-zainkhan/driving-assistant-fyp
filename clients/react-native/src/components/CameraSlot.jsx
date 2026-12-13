@@ -48,16 +48,13 @@ export function CameraSlot({ client, position, status, warning, settings, night,
       if (f.camera !== position || !showRef.current) return;
       pending = f; // newest wins
       if (timer) return;
-      timer = setTimeout(
-        () => {
-          timer = null;
-          last = Date.now();
-          const p = pending;
-          pending = null;
-          if (p) setUri(jpegDataUri(p.jpeg));
-        },
-        Math.max(0, FRAME_MS - (Date.now() - last)),
-      );
+      timer = setTimeout(() => {
+        timer = null;
+        last = Date.now();
+        const p = pending;
+        pending = null;
+        if (p) setUri(jpegDataUri(p.jpeg));
+      }, Math.max(0, FRAME_MS - (Date.now() - last)));
     });
     const offOverlay = client.on("overlay", (o) => {
       if (o.camera === position) setOverlay(o);

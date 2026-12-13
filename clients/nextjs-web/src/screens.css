@@ -380,38 +380,6 @@
   }
 }
 
-/* lane setup */
-.lane-tabs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.lane-tab-on {
-  border-color: var(--lp-blue);
-  background: var(--lp-blue-tint);
-}
-.lane-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
-  gap: 24px;
-}
-.lane-view canvas {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 14px;
-  background: #111;
-  display: block;
-}
-.lp-slider small {
-  display: block;
-  margin-top: 2px;
-}
-@media (max-width: 900px) {
-  .lane-split {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* advanced settings */
 .adv-intro {
   margin: -12px 0 18px;

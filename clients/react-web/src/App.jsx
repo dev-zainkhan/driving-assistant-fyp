@@ -8,7 +8,6 @@ import { AdvancedPage } from "./pages/AdvancedPage";
 import { DemoPage } from "./pages/DemoPage";
 import { DetectionAlertsPage } from "./pages/DetectionAlertsPage";
 import { IncidentsPage } from "./pages/IncidentsPage";
-import { LaneSetupPage } from "./pages/LaneSetupPage";
 import { NotWhileDriving, PlaybackPage } from "./pages/PlaybackPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { CameraNotFoundPage, SystemCheckPage } from "./pages/SetupPages";
@@ -43,7 +42,7 @@ function setupDone() {
  * App map (slide 4):
  *   Start -> Vision type (first time only) -> System check -> Camera not found? -> Live view
  *   Live view -> tap -> Windscreen mirror | Settings
- *   Settings -> Detection & alerts | Vision type | System status | Lane setup | Advanced | Demo screens
+ *   Settings -> Detection & alerts | Vision type | System status | Advanced | Demo screens
  *            -> Saved incidents -> Watch an incident (or "Park to watch videos" while driving)
  */
 export default function App() {
@@ -103,7 +102,6 @@ function Connected({ server, onDisconnect }) {
       {page === "alerts" && <DetectionAlertsPage da={da} go={go} />}
       {page === "vision" && <VisionTypePage da={da} go={go} />}
       {page === "status" && <SystemStatusPage da={da} go={go} />}
-      {page === "lane" && <LaneSetupPage da={da} go={go} />}
       {page === "advanced" && <AdvancedPage da={da} go={go} />}
       {page === "incidents" && <IncidentsPage da={da} go={go} />}
       {page === "playback" && <PlaybackPage da={da} go={go} id={param} />}

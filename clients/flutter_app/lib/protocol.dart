@@ -208,7 +208,7 @@ String missingText(List<String> missing) {
   return '${lower.sublist(0, lower.length - 1).join(', ')} and ${lower.last} cameras not found';
 }
 
-/// Height of the picture to keep in view when a slot cuts off top and bottom (from Lane setup).
+/// Height of the picture to keep in view when a slot cuts off top and bottom (the road lane setting).
 double roadFocus(Map<String, dynamic>? settings, String position) {
   final poly = (((settings?['zones'] as Map?)?['${position}_vehicles'] as Map?)?['polygon']) as List?;
   if (poly == null || poly.length != 4) return 0.5;

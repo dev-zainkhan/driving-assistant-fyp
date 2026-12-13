@@ -43,7 +43,7 @@ describe("voice", () => {
 
   it("ignores yellow warnings", () => {
     expect(
-      nextAnnouncement(newVoiceState(), { left: w("caution", ["VEHICLE_LEFT"], "Car on left") }, settings, 0),
+      nextAnnouncement(newVoiceState(), { left: w("caution", ["VEHICLE_LEFT"], "Car on left") }, settings, 0)
     ).toBeNull();
   });
 
@@ -101,27 +101,6 @@ describe("setup flow", () => {
   });
 });
 
-import { laneFromSliders, slidersFromLane } from "../src/logic";
-
-describe("lane setup", () => {
-  it("builds the default lane shape from sliders", () => {
-    const lane = laneFromSliders({ horizon: 0.45, width: 0.64, centre: 0.5 });
-    expect(lane[0]).toEqual([0.18, 1]);
-    expect(lane[1]).toEqual([0.82, 1]);
-    expect(lane[2][1]).toBe(0.45);
-    expect(lane[3][0]).toBeLessThan(0.5);
-  });
-  it("makes the people zone wider", () => {
-    const cars = laneFromSliders({ horizon: 0.7, width: 0.5, centre: 0.5 });
-    const people = laneFromSliders({ horizon: 0.7, width: 0.5, centre: 0.5 }, "people");
-    expect(people[1][0] - people[0][0]).toBeGreaterThan(cars[1][0] - cars[0][0]);
-  });
-  it("reads the sliders back from a saved lane", () => {
-    const s = { horizon: 0.73, width: 0.6, centre: 0.48 };
-    expect(slidersFromLane(laneFromSliders(s))).toEqual(s);
-  });
-});
-
 import { groupOfCode as groupOfCode2, roadInfoBanner } from "../src/logic";
 
 describe("traffic lights and stop signs", () => {
@@ -132,7 +111,7 @@ describe("traffic lights and stop signs", () => {
       text: "Road sign",
     });
     expect(roadInfoBanner({ codes: ["ROAD_SIGN", "SPEED_BREAKER"], text: "Speed limit 40" }).text).toBe(
-      "Speed breaker ahead",
+      "Speed breaker ahead"
     );
     expect(roadInfoBanner({ codes: ["SPEED_BREAKER"], text: "Speed breaker, 14 m" }).text).toBe("14 m ahead");
     expect(groupOfCode2("POTHOLE")).toBe("potholes");
@@ -167,15 +146,15 @@ describe("lane change check", () => {
         level: "danger",
         codes: ["LANE_LEFT", "VEHICLE_AHEAD"],
         text: "Car on left, stay in lane",
-      }),
+      })
     ).toEqual({ kind: "red", title: "Car on left, stay in lane", text: "\u2190 Moving into the left lane" });
     expect(
       roadInfoBanner({ level: "info", codes: ["LANE_RIGHT"], text: "Moving into right lane, right is clear" })
-        .kind,
+        .kind
     ).toBe("blue");
     // not the most important warning: the usual banner rules
     expect(
-      roadInfoBanner({ level: "danger", codes: ["RED_LIGHT", "LANE_LEFT"], text: "Red light, stop" }).title,
+      roadInfoBanner({ level: "danger", codes: ["RED_LIGHT", "LANE_LEFT"], text: "Red light, stop" }).title
     ).toBe("Red light · Stop");
   });
 

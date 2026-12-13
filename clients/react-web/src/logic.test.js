@@ -102,27 +102,6 @@ describe("setup flow", () => {
   });
 });
 
-import { laneFromSliders, slidersFromLane } from "./logic";
-
-describe("lane setup", () => {
-  it("builds the default lane shape from sliders", () => {
-    const lane = laneFromSliders({ horizon: 0.45, width: 0.64, centre: 0.5 });
-    expect(lane[0]).toEqual([0.18, 1]);
-    expect(lane[1]).toEqual([0.82, 1]);
-    expect(lane[2][1]).toBe(0.45);
-    expect(lane[3][0]).toBeLessThan(0.5);
-  });
-  it("makes the people zone wider", () => {
-    const cars = laneFromSliders({ horizon: 0.7, width: 0.5, centre: 0.5 });
-    const people = laneFromSliders({ horizon: 0.7, width: 0.5, centre: 0.5 }, "people");
-    expect(people[1][0] - people[0][0]).toBeGreaterThan(cars[1][0] - cars[0][0]);
-  });
-  it("reads the sliders back from a saved lane", () => {
-    const s = { horizon: 0.73, width: 0.6, centre: 0.48 };
-    expect(slidersFromLane(laneFromSliders(s))).toEqual(s);
-  });
-});
-
 import { groupOfCode as groupOfCode2, roadInfoBanner } from "./logic";
 
 describe("traffic lights and stop signs", () => {

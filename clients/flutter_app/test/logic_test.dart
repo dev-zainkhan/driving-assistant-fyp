@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:driving_assistant/client.dart' show processingPageUrl;
 import 'package:driving_assistant/protocol.dart';
 import 'package:driving_assistant/screens/advanced_screen.dart';
-import 'package:driving_assistant/screens/lane_setup_screen.dart';
 import 'package:driving_assistant/voice.dart';
 import 'package:driving_assistant/widgets/camera_slot.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,12 +123,6 @@ void main() {
     final said = nextAnnouncement(
         st, {'front': const CameraWarning(level: 'caution', codes: ['SPEED_BREAKER'], text: 'Speed breaker, 20 m')}, null, 0);
     expect(said, 'Speed breaker, 20 metres');
-  });
-
-  test('lane setup: horizon line repaints only when it moves, default is the server default', () {
-    expect(defaultHorizonY, 0.45);
-    expect(HorizonPainter(0.45).shouldRepaint(HorizonPainter(0.45)), isFalse);
-    expect(HorizonPainter(0.45).shouldRepaint(HorizonPainter(0.5)), isTrue);
   });
 
   test('peak text says what the server measured', () {

@@ -23,7 +23,6 @@ describe("Next.js routes", () => {
       "check",
       "demo",
       "incidents",
-      "lane",
       "live",
       "not-driving",
       "playback",

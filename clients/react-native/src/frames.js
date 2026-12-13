@@ -55,6 +55,6 @@ export function slotRoad(polygons, srcW, srcH, dstW, dstH) {
   return polygons.map((poly) =>
     poly
       .map(([x, y]) => `${((x * srcW - crop.sx) * kx).toFixed(1)},${((y * srcH - crop.sy) * ky).toFixed(1)}`)
-      .join(" "),
+      .join(" ")
   );
 }

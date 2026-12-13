@@ -55,7 +55,6 @@ export function SettingsScreen({ da, go, onDisconnect }) {
           onPress={() => go("vision")}
         />
         <LinkRow label="System status" hint="Cameras, server and audio" onPress={() => go("status")} />
-        <LinkRow label="Lane setup" hint="Own lane and distance for each camera" onPress={() => go("lane")} />
         <LinkRow
           label="Advanced"
           hint="Cameras, screen, voice and driving help"
@@ -132,12 +131,12 @@ export function StatusScreen({ da, go }) {
     serverOk === null
       ? "Checking…"
       : !serverOk
-        ? "Not reachable"
-        : health?.detector !== "ready"
-          ? `Model ${health?.detector}`
-          : health?.power?.on_battery
-            ? "Model loaded · on battery, plug in the charger"
-            : "Model loaded";
+      ? "Not reachable"
+      : health?.detector !== "ready"
+      ? `Model ${health?.detector}`
+      : health?.power?.on_battery
+      ? "Model loaded · on battery, plug in the charger"
+      : "Model loaded";
   return (
     <Page
       title="System status"

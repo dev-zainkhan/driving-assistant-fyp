@@ -34,7 +34,7 @@ const PREPARING = {
  * view (optional):
  *   night:   "on" | "off" | "auto"  (auto = on when the picture is dark, for night blindness)
  *   focusY:  height of the picture kept in view when the slot cuts off top and bottom
- *            (the road, from Lane setup), see roadFocus() in @da/client
+ *            (the road lane setting), see roadFocus() in @da/client
  *   showRoad: draw the road area the server found (overlay.road), default true
  *   demo:    { pill, objects } from demo.js, drawn on top (front slot only)
  *   allCameras: show the picture all the time (server setting show_all_cameras)

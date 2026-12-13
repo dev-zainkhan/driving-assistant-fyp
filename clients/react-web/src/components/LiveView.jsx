@@ -155,7 +155,7 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
 
   // Vision type (slides 36-43): night vision always on, night blindness = on when it is dark.
   const night = settings?.vision?.night_vision ? "on" : settings?.vision?.night_blindness ? "auto" : "off";
-  // Wide, short slots (back) keep the road in view instead of the sky (from Lane setup).
+  // Wide, short slots (back) keep the road in view instead of the sky (the lane setting).
   const focusFor = (p) => roadFocus(settings?.zones?.[`${p}_vehicles`]?.polygon);
   const demoView = useMemo(() => (demo ? { ...demo, objectsList: demoObjects(demo) } : null), [demo]);
   // Slides 26-28: a red light or a stop sign seen by the front camera shows a banner.

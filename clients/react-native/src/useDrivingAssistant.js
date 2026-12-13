@@ -62,7 +62,7 @@ export function useDrivingAssistant(baseUrl) {
           .catch(() => {}); // undo the instant change
       }
     },
-    [client],
+    [client]
   );
   const resetAlerts = useCallback(async () => {
     try {

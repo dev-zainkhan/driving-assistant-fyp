@@ -257,8 +257,7 @@ export function SystemCheckScreen({ da, go }) {
               return h.detector === "ready";
             })
             .catch(() => false);
-        else if (it.key === "audio")
-          ok = true; // react-native-tts uses the phone's speech engine
+        else if (it.key === "audio") ok = true; // react-native-tts uses the phone's speech engine
         else ok = camerasRef.current[it.key] === "online";
         setResults((r) => ({ ...r, [it.key]: ok ? "ok" : "missing" }));
       }
@@ -303,7 +302,7 @@ export function CameraNotFoundScreen({ da, go, missing }) {
   const [help, setHelp] = useState(false);
   const [power, setPower] = useState(null);
   const stillMissing = (missing ?? missingCameras(cameras)).filter((p) => cameras[p] !== "online");
-  const title = missingText(stillMissing.length ? stillMissing : (missing ?? []));
+  const title = missingText(stillMissing.length ? stillMissing : missing ?? []);
   useEffect(() => {
     say(`${title}. Please check the connection, then try again.`, settings);
     client

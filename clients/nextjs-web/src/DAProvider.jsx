@@ -28,7 +28,6 @@ export const ROUTES = {
   alerts: () => "/settings/alerts",
   vision: () => "/settings/vision",
   status: () => "/settings/status",
-  lane: () => "/settings/lane",
   advanced: () => "/settings/advanced",
   demo: () => "/settings/demo",
   incidents: () => "/settings/incidents",

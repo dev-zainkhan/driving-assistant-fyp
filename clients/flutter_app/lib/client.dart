@@ -73,7 +73,7 @@ class DaClient extends ChangeNotifier {
   int? serverProtocol;
 
   /// Which video the server sends: 'auto' (only cameras with a warning, the normal view) or
-  /// 'all' (every camera, e.g. while Lane setup shows a camera's picture).
+  /// 'all' (every camera, every camera's picture).
   void setVideoMode(String mode) {
     _videoMode = mode;
     _ws?.sink.add(jsonEncode({'type': 'subscribe', 'video': mode}));
