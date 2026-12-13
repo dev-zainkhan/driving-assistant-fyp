@@ -163,6 +163,8 @@ class Settings(BaseModel):
     # front and back cameras; only vehicles on it get boxes and warnings. When it is off or
     # has no fresh result, the Lane setup area above is used.
     road_auto: bool = True
+    # Off: every detected object gets a box and can warn, on the road or not (no road check at all).
+    road_filter: bool = True
     road_fps: float = 4  # road model runs per second, per camera (the road changes slowly)
     road_max_age_s: float = 2.0  # an older road result is not used
     road_check_side: float = 0.03  # look this far left/right of a vehicle's bottom-centre

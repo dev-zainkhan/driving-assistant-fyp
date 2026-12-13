@@ -238,6 +238,10 @@ def test_road_area_hides_things_off_the_road():
     assert not on_road(s, "front", (0.85, 0.35, 0.95, 0.5))  # far to the side, above the road
     assert not on_road(s, "left", (0.4, 0.0, 0.6, 0.2))  # side camera: top of the picture
     assert on_road(s, "left", (0.4, 0.5, 0.6, 0.9))
+    # road_filter off: no road check, everything detected is shown
+    off = Settings(road_filter=False)
+    assert on_road(off, "front", (0.02, 0.3, 0.1, 0.5))
+    assert on_road(off, "left", (0.4, 0.0, 0.6, 0.2))
 
 
 def test_following_a_car_at_same_speed_is_yellow_not_orange():

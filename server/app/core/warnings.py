@@ -174,7 +174,9 @@ def on_road(settings: Settings, camera: str, box, road=None, now: float = 0.0, g
     """Is the object on the road (shown), or off to the side / up in buildings (hidden)?
 
     `road` is the road model's RoadMask for this camera (front/back). When it is fresh it
-    decides; otherwise the Lane setup area is used."""
+    decides; otherwise the Lane setup area is used. With `road_filter` off everything counts."""
+    if not settings.road_filter:
+        return True
     mask = auto_road(settings, camera, road, now)
     if mask is not None:
         return on_auto_road(settings, mask, box, group)

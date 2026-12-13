@@ -135,7 +135,8 @@ class VideoJobs:
     def key_for(self, file: Path) -> str:
         s = self._settings()
         st = file.stat()
-        raw = f"{file.resolve()}|{st.st_size}|{int(st.st_mtime)}|{s.video_job_fps}|{s.video_job_max_s}|{RESULT_VERSION}"
+        # Any setting can change the result (road check, confidence, alert distances...).
+        raw = f"{file.resolve()}|{st.st_size}|{int(st.st_mtime)}|{s.model_dump_json()}|{RESULT_VERSION}"
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
     def result_file(self, key: str) -> Path:
