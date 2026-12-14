@@ -146,7 +146,7 @@ server/
   app/core/runtime.py          shared state: cameras, pictures, warnings, playlist
   app/core/scheduler.py        the inference thread (the only owner of the models)
   app/core/detector.py         YOLOv8n + our road objects model
-  app/core/road.py, lanes.py   TwinLiteNet road area and lane lines (lane change check)
+  app/core/road.py, lanes.py   TwinLiteNet lane lines (lane change check)
   app/core/ocr.py, board_phrases.py   sign boards (EasyOCR) and the English words to say
   app/core/tracker.py, smoother.py    follow objects between pictures, move boxes smoothly
   app/core/distance.py         distance from box height (pinhole camera rule)
@@ -189,8 +189,8 @@ The function is in <code>server/app/api/rest.py</code>; the client function is i
 <tr><td><span class="m GET">GET</span> <code>/api/settings</code></td><td>All settings as one object: voice, beep, volume, alert distances, cameras, lanes, fine-tuning numbers.</td><td><code>get_settings()</code></td><td>Every app on start; /camera page (sounds)</td></tr>
 <tr><td><span class="m PATCH">PATCH</span> <code>/api/settings</code><br><small>body e.g. <code>{"volume":0.6}</code> or <code>{"alerts":{"people":{"alert_at_m":8}}}</code></small></td><td>Change some settings. They are checked, saved and sent to every app (<code>settings</code> message). Errors: UNKNOWN_SETTING, INVALID_SETTING, NOT_EDITABLE.</td><td><code>patch_settings()</code></td><td>Settings, Detection and alerts, Vision type, Lane setup, Advanced</td></tr>
 <tr><td><span class="m POST">POST</span> <code>/api/settings/alerts/reset</code></td><td>"Reset to recommended": every alert distance back to its recommended value.</td><td><code>reset_alerts()</code></td><td>Detection and alerts</td></tr>
-<tr><td><span class="m GET">GET</span> <code>/api/settings/advanced</code></td><td>The fine-tuning numbers with value, default, range, unit, group and description.</td><td><code>advanced_settings()</code></td><td>Advanced screen</td></tr>
-<tr><td><span class="m POST">POST</span> <code>/api/settings/advanced/reset</code></td><td>Every fine-tuning number back to its default.</td><td><code>reset_advanced()</code></td><td>Advanced screen</td></tr>
+<tr><td><span class="m GET">GET</span> <code>/api/settings/advanced</code></td><td>The few plain options of the Advanced screen (screen, voice, driving help, saved incidents) with value, default, range, unit, group and description. <code>?all=true</code> lists every fine-tuning number instead (for the team; no screen shows them).</td><td><code>advanced_settings()</code></td><td>Advanced screen</td></tr>
+<tr><td><span class="m POST">POST</span> <code>/api/settings/advanced/reset</code></td><td>Every option and fine-tuning number back to its default.</td><td><code>reset_advanced()</code></td><td>Advanced screen</td></tr>
 </table></div>
 
 <h3>Saved incidents</h3>
@@ -272,7 +272,7 @@ Levels: <code>none</code> (no box colour), <code>caution</code> (yellow), <code>
 <tr><td><code>object_settings</code></td><td>Detection and alerts: one row per object (vehicles, people, traffic lights, traffic signs, speed breakers, potholes, sign boards). Its alert distance is also the distance within which a thing gets a (red) box.</td><td><code>name</code>, <code>title</code>, <code>is_safety</code>, <code>detect</code>, <code>announce</code>, <code>alert_distance_m</code>, <code>recommended_distance_m</code>, <code>min_distance_m</code>, <code>max_distance_m</code>, <code>show_text</code>, <code>phase</code></td></tr>
 <tr><td><code>yolo_classes</code></td><td>Links what YOLO finds (car, bus, truck, motorcycle, bicycle, person, traffic light, stop sign) to its object row, with its usual real height for the distance.</td><td><code>name</code>, <code>object</code> &#8594; object_settings, <code>yolo_id</code>, <code>usual_height_m</code></td></tr>
 <tr><td><code>cameras</code></td><td>The four cameras.</td><td><code>name</code> (front/left/right/back), <code>checks_per_second</code>, <code>is_on</code>, <code>horizon_y</code></td></tr>
-<tr><td><code>warning_areas</code></td><td>Lane setup: where in the picture something counts as a danger (own lane).</td><td><code>id</code>, <code>camera</code> &#8594; cameras, <code>object</code> &#8594; object_settings, <code>corners</code> (JSON points 0..1)</td></tr>
+<tr><td><code>warning_areas</code></td><td>Own lane per camera: where in the picture something counts as a danger (defaults; no app screen since 2026-12-14, change with <code>PATCH /api/settings</code>).</td><td><code>id</code>, <code>camera</code> &#8594; cameras, <code>object</code> &#8594; object_settings, <code>corners</code> (JSON points 0..1)</td></tr>
 <tr><td><code>ignore_areas</code></td><td>A part of a camera picture to ignore (own dashboard or bonnet).</td><td><code>camera</code> &#8594; cameras, <code>x1</code>, <code>y1</code>, <code>x2</code>, <code>y2</code></td></tr>
 <tr><td><code>advanced_settings</code></td><td>Every fine-tuning number, one per row, so no threshold is hard-coded (Advanced screen).</td><td><code>name</code>, <code>value</code>, <code>unit</code>, <code>description</code></td></tr>
 <tr><td><code>incidents</code></td><td>Saved incidents.</td><td><code>id</code>, <code>cause</code> (sudden_brake, hard_jolt, saved_by_driver), <code>happened_at</code>, <code>length_s</code>, <code>front_picture</code></td></tr>
@@ -287,7 +287,7 @@ Levels: <code>none</code> (no box colour), <code>caution</code> (yellow), <code>
 <tr><th>Model</th><th>What it does</th><th>Where</th></tr>
 <tr><td><b>YOLOv8n (COCO)</b> <code>weights/yolov8n.pt</code></td><td>Finds cars, buses, trucks, motorcycles, bicycles, people, traffic lights and stop signs in every camera picture.</td><td>Server, GPU (CUDA) or CPU, Ultralytics</td></tr>
 <tr><td><b>Our road objects model</b> <code>weights/road_objects.pt</code></td><td>YOLOv8n fine-tuned by us on free road datasets: potholes, speed breakers and road signs (front camera).</td><td>Server</td></tr>
-<tr><td><b>TwinLiteNet</b> <code>weights/twinlitenet.pth</code></td><td>Finds the drivable road and the lane lines (front and back): only things on the road get boxes; lane change check.</td><td>Server, PyTorch</td></tr>
+<tr><td><b>TwinLiteNet</b> <code>weights/twinlitenet.pth</code></td><td>Finds the lane lines on the front camera for the lane change check. Road filtering is off by default and no road shape is drawn (since 2026-12-14).</td><td>Server, PyTorch</td></tr>
 <tr><td><b>EasyOCR</b> (CRAFT text finder + English and Urdu readers)</td><td>Reads sign boards on the front camera.</td><td>Server, own thread; models downloaded by <code>run_server.bat</code></td></tr>
 <tr><td>Rules (no model)</td><td>Traffic light colour from the box pixels, distance by the pinhole rule, tracking, warnings, night brightening (CLAHE + gamma).</td><td>Server, OpenCV + NumPy</td></tr>
 </table></div>
@@ -336,7 +336,7 @@ so cheap phones work and every app gets the same results.</p>
 <div class="table"><table>
 <tr><th>Library</th><th>Why</th></tr>
 <tr><td>React Native 0.89, React 19</td><td>The Android app.</td></tr>
-<tr><td>react-native-svg</td><td>Drawing boxes and the road area over the pictures.</td></tr>
+<tr><td>react-native-svg</td><td>Drawing boxes over the pictures.</td></tr>
 <tr><td>react-native-tts</td><td>Speaking warnings.</td></tr>
 <tr><td>@react-native-async-storage/async-storage</td><td>Remembering the server address and setup.</td></tr>
 <tr><td>react-native-safe-area-context</td><td>Keeping the layout clear of the phone's notch and bars.</td></tr>
