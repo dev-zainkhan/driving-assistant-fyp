@@ -2,8 +2,10 @@
 
     python server/tools/server_helper.py links      the addresses (this laptop and the Wi-Fi)
     python server/tools/server_helper.py announce   waits for the server, prints them again and the camera videos
+    .venv/Scripts/python server/tools/server_helper.py save-team-settings
+                                                   this laptop's settings -> server/team_settings.json
 
-Only the standard library: it runs before the server is up and does not load torch.
+links and announce use only the standard library: they run before the server is up and do not load torch.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 PORT = 8000
 BASE = f"http://localhost:{PORT}"
@@ -99,13 +102,24 @@ def announce(timeout_s: float = 240) -> int:
     return 0
 
 
+def save_team_settings() -> int:
+    """Write this laptop's settings to server/team_settings.json (commit it, and every laptop gets them)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from app.storage.db import Database
+
+    print("written", Database().export_team_settings())
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    """Command line: links or announce."""
+    """Command line: links, announce or save-team-settings."""
     if argv[:1] == ["links"]:
         links()
         return 0
     if argv[:1] == ["announce"]:
         return announce()
+    if argv[:1] == ["save-team-settings"]:
+        return save_team_settings()
     print(__doc__)
     return 2
 

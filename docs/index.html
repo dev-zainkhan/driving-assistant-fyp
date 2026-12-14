@@ -263,10 +263,11 @@ Levels: <code>none</code> (no box colour), <code>caution</code> (yellow), <code>
 <p class="muted">Video files are not stored inside the database: they stay in folders (<code>server/data/incidents/&lt;id&gt;/</code>, <code>server/data/processed/</code>) and the database keeps their paths.</p>
 </div>
 
-<h3>The 12 tables</h3>
+<h3>The 13 tables</h3>
 <div class="table"><table>
 <tr><th>Table</th><th>Why it exists</th><th>Columns</th></tr>
 <tr><td><code>schema_version</code></td><td>The layout version, so the server can update an old database file safely.</td><td><code>version</code></td></tr>
+<tr><td><code>team_settings</code></td><td>Which version of <code>server/team_settings.json</code> (the team laptop's settings, 2026-12-14) this laptop has applied, so it is applied once per new file.</td><td><code>id</code>, <code>file_hash</code>, <code>applied_at</code></td></tr>
 <tr><td><code>general_settings</code></td><td>Voice and audio screen (one row).</td><td><code>id</code> (always 1), <code>voice_on</code>, <code>beep_on</code>, <code>voice_volume</code> 0-100, <code>speech_speed</code> 0.5-2, <code>mirror_on</code>, <code>updated_at</code>, <code>side_camera_facing</code> (rear/forward)</td></tr>
 <tr><td><code>vision_types</code></td><td>The driver's vision problems (Vision type screen).</td><td><code>name</code> (peripheral_vision, night_blindness, night_vision), <code>title</code>, <code>description</code>, <code>is_chosen</code></td></tr>
 <tr><td><code>object_settings</code></td><td>Detection and alerts: one row per object (vehicles, people, traffic lights, traffic signs, speed breakers, potholes, sign boards). Its alert distance is also the distance within which a thing gets a (red) box.</td><td><code>name</code>, <code>title</code>, <code>is_safety</code>, <code>detect</code>, <code>announce</code>, <code>alert_distance_m</code>, <code>recommended_distance_m</code>, <code>min_distance_m</code>, <code>max_distance_m</code>, <code>show_text</code>, <code>phase</code></td></tr>

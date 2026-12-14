@@ -78,3 +78,7 @@ cd clients && npm test
 cd clients\react-native && npx jest
 cd clients\flutter_app && flutter test
 ```
+
+## Same settings on every laptop
+
+`server/team_settings.json` holds the team laptop's settings. Every laptop applies it when the server starts (once per version of the file). To share new settings: change them on the team laptop, run `.venv\Scripts\python server\tools\server_helper.py save-team-settings`, commit and push the file.

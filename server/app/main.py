@@ -32,6 +32,9 @@ def create_app(
     # SQLite database (docs/database.md). DA_DB_PATH lets tests use a temporary file.
     db = Database(os.environ.get("DA_DB_PATH") or DB_FILE)
     db.init(settings)  # creates tables and fills missing rows; existing values are kept
+    if settings is None and os.environ.get("DA_TEAM_SETTINGS", "1") != "0":
+        if db.apply_team_settings():  # the same settings as the team laptop (server/team_settings.json)
+            logging.getLogger("da.main").info("team settings applied from server/team_settings.json")
     if settings is None:
         settings = db.load_settings()
     if enable_detector and detector_factory is None:  # the real models: limit CPU threads first (KAAM 4)

@@ -135,6 +135,9 @@ datasets, OCR models and the team's private notes), then commit and push there.
    2026-12-14 for drivers who are not technical); the other numbers have no screen: `GET /api/settings/advanced?all=true`
    lists them and `PATCH /api/settings` changes them.
    The Lane setup screen was removed from all apps on 2026-12-14 (team asked): lanes and horizons use their defaults.
+   **Team settings (2026-12-14):** `server/team_settings.json` holds the team laptop's settings; every laptop writes it into
+   its database on start once per version of the file (table `team_settings`). After changing settings on the team
+   laptop run `.venv\Scripts\python server\tools\server_helper.py save-team-settings` and commit the file.
    **A changed default does NOT change an existing database**: add a migration in `storage/db.py` (see the
    `UPDATE advanced_settings ... WHERE value = <old default>` lines) when an old value must move.
 7. Layout never changes: front big in the centre, left, right and back around it; every camera always shows its

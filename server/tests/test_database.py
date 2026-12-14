@@ -250,3 +250,34 @@ def test_advanced_screen_shows_only_the_simple_options():
         # a hidden number can still be changed by the team and is put back by Reset all
         assert c.patch("/api/settings", json={"ttc_danger_s": 4.5}).json()["ttc_danger_s"] == 4.5
         assert c.post("/api/settings/advanced/reset").json()["ttc_danger_s"] == 3.0
+
+
+def test_team_settings_file_is_applied_once_per_version(tmp_path):
+    """A fresh laptop gets the team laptop's settings from the file; later local changes stay
+    until the file changes (2026-12-14: other laptops looked different, e.g. the green road)."""
+    from app.storage.db import Database
+
+    team = tmp_path / "team_settings.json"
+    team.write_text(json.dumps({"beep": False, "voice_gap_s": 2.0, "device": "cuda:7"}), encoding="utf-8")
+    db = Database(tmp_path / "fresh.db")
+    db.init()
+    assert db.apply_team_settings(team) is True
+    s = db.load_settings()
+    assert s.beep is False and s.voice_gap_s == 2.0
+    assert s.device != "cuda:7"  # hardware keys are never taken from the file
+    db.save_settings(s.model_copy(update={"voice_gap_s": 3.0}))  # changed on this laptop
+    assert db.apply_team_settings(team) is False  # same file: not applied again
+    assert db.load_settings().voice_gap_s == 3.0
+    team.write_text(json.dumps({"voice_gap_s": 2.5}), encoding="utf-8")  # the team updates the file
+    assert db.apply_team_settings(team) is True
+    assert db.load_settings().voice_gap_s == 2.5
+
+
+def test_the_shipped_team_settings_file_is_valid():
+    """server/team_settings.json loads as settings and keeps the green road off."""
+    from app.storage.db import TEAM_FILE
+
+    data = json.loads(TEAM_FILE.read_text(encoding="utf-8"))
+    assert "device" not in data and "model" not in data
+    s = Settings.model_validate({**Settings().model_dump(), **data})
+    assert s.road_filter is False and s.road_auto is False

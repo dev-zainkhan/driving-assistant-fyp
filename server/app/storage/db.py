@@ -9,6 +9,7 @@ Each call opens its own short connection, so it is safe from any thread. Writes 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -413,6 +414,10 @@ SIMPLE_UI: dict[str, tuple[str, str, str]] = {
 }
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "driving_assistant.db"
+# The team's settings (2026-12-14): one file in git, so every laptop runs with the same settings as
+# the team laptop. Made by `python server/tools/server_helper.py save-team-settings`.
+TEAM_FILE = Path(__file__).resolve().parents[2] / "team_settings.json"
+LOCAL_KEYS = ("device", "model")  # belong to each laptop's hardware, never shared
 
 
 def _now() -> str:
@@ -540,6 +545,39 @@ class Database:
         """Save changed settings."""
         with self.connect() as con:
             self._write(con, s, overwrite=True)
+
+    def apply_team_settings(self, path: Path = TEAM_FILE) -> bool:
+        """Write the team's settings file into this database once per version of the file.
+
+        Why: each laptop keeps its own settings in SQLite, so a fresh copy from GitHub started with the
+        code defaults and looked different (e.g. the green road). Every laptop now gets the team
+        laptop's settings when the file is new or changed; changes made on this laptop later are kept
+        until the file changes again. Returns True when the settings were written."""
+        if not path.is_file():
+            return False
+        raw = path.read_bytes()
+        digest = hashlib.sha1(raw).hexdigest()
+        with self.connect() as con:
+            con.execute("CREATE TABLE IF NOT EXISTS team_settings (id INTEGER PRIMARY KEY CHECK (id = 1), "
+                        "file_hash TEXT NOT NULL, applied_at TEXT NOT NULL)")
+            row = con.execute("SELECT file_hash FROM team_settings WHERE id = 1").fetchone()
+            if row is not None and row["file_hash"] == digest:
+                return False
+        data = self.load_settings().model_dump()
+        data.update({k: v for k, v in json.loads(raw).items() if k not in LOCAL_KEYS})
+        self.save_settings(Settings.model_validate(data))
+        with self.connect() as con:
+            con.execute("INSERT OR REPLACE INTO team_settings VALUES (1, ?, ?)",
+                        (digest, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        return True
+
+    def export_team_settings(self, path: Path = TEAM_FILE) -> Path:
+        """Save this laptop's settings as the team's settings file (without its hardware keys)."""
+        data = json.loads(self.load_settings().model_dump_json())
+        for k in LOCAL_KEYS:
+            data.pop(k, None)
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return path
 
     # ---------------- settings: rows -> Settings ----------------
     def load_settings(self, base: Settings | None = None) -> Settings:
