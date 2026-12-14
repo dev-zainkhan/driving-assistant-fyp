@@ -28,6 +28,7 @@ from typing import Callable
 import cv2
 
 from app.core.board_phrases import spoken_phrase
+from app.core.incidents import IncidentDetector, MotionEstimator
 from app.core.lights import light_colour
 from app.core.night import enhance, is_dark
 from app.core.ocr import board_from_lines, same_text
@@ -41,7 +42,7 @@ log = logging.getLogger("da.video_jobs")
 DEFAULT_CAMERA = "front"  # a video whose camera is not given and not in its name
 FRAMES_PER_STEP = 4  # checked pictures per call, so live cameras never wait long
 MIN_SHOWN = 3  # an object counts in the summary once it was shown in this many checked pictures
-RESULT_VERSION = 7  # 4-6: sign boards are read on the front camera, up to 6 lines (2026-12-13); 7: no road area in the results (2026-12-14). bump when the result format or the processing changes (old results are redone)
+RESULT_VERSION = 9  # 8-9: crash / sudden brake on the front camera, saved as an incident (2026-12-14); 4-6: sign boards are read on the front camera, up to 6 lines (2026-12-13); 7: no road area in the results (2026-12-14). bump when the result format or the processing changes (old results are redone)
 CAMERA_IN_NAME = re.compile(r"(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)", re.IGNORECASE)
 
 
@@ -131,6 +132,12 @@ class _Run:
         self.board = None  # (Board, phrase) shown for board_show_s
         self.board_t = 0.0
         self.board_said = None  # (text, t, phrase) of the last announced board
+        # sudden brake / crash (app/core/incidents.py), front camera only, like live
+        self.motion = MotionEstimator() if job.camera == "front" else None
+        self.incidents = IncidentDetector(settings) if job.camera == "front" else None
+        self.incident = None  # (text, until t) of the incident warning shown now
+        self.rec: list = []  # (video t, jpeg 640 x 360) of the last record_seconds, for saving the incident
+        self.save_at = None  # (video t to save at, cause, detail): saved incident_after_s after it was found
 
     def close(self) -> None:
         """Close the video file."""
@@ -240,6 +247,8 @@ class VideoJobs:
         try:
             for _ in range(FRAMES_PER_STEP):
                 if not self._next_frame(rt):
+                    if self._run.save_at is not None:  # the video ended before incident_after_s
+                        self._save_incident(rt, self._run)
                     self._finish(job)
                     break
         except Exception as e:  # a broken file must not stop live detection
@@ -345,15 +354,60 @@ class VideoJobs:
             objects.append({"id": -1, "cls": "sign board", "conf": b.conf, "box": list(b.box), "distance_m": None,
                             "level": "info", "state": None, "label": None, "near": None, "text": b.text})
         st = run.engine.state
+        warning = {"level": st.level, "codes": list(st.codes), "text": st.text}
+        incident = self._incident(rt, run, img, t, s)
+        if incident is not None:
+            warning = {"level": "danger", "codes": list(st.codes) + ["sudden_brake"], "text": incident}
         run.frames.append({
             "t": round(t, 3),
             "board": {"text": board_now[0].text, "say": board_now[1]} if board_now is not None else None,
             "objects": objects,
-            "warning": {"level": st.level, "codes": list(st.codes), "text": st.text},
+            "warning": warning,
         })
         # A new line only when a warning starts or its level changes (not when only the distance does).
         if changed and st.level != "none":
             run.events.append({"t": round(t, 2), "level": st.level, "text": st.text})
+
+    def _incident(self, rt, run: _Run, img, t: float, s) -> str | None:
+        """Sudden brake / crash on the front video (same rules as live). Returns the warning text
+        while it is shown (3 s), else None. A new one is also added to the events (spoken) and,
+        incident_after_s later, saved as an incident (Saved incidents) like a live one."""
+        if run.motion is None:
+            return None
+        ok, jpg = cv2.imencode(".jpg", cv2.resize(img, (640, 360), interpolation=cv2.INTER_AREA))
+        if ok:
+            run.rec.append((t, jpg.tobytes()))
+            while run.rec and t - run.rec[0][0] > s.record_seconds:
+                run.rec.pop(0)
+        if run.save_at is not None and t >= run.save_at[0]:
+            self._save_incident(rt, run)
+        from app.core.scheduler import flat_horizon
+
+        run.incidents.settings = s
+        every_n = s.motion_every_n if (s.brake_auto or s.cut_brake) else 0
+        m = run.motion.update(img, t, flat_horizon(s, "front"), s.camera_height_m, s.hfov_deg, s.motion_cut_response,
+                              None, every_n)
+        hit = run.incidents.update(m)
+        if hit is not None and hit[0] == "sudden_brake":
+            text = "Sudden brake! Possible crash" if hit[1].get("source") == "crash" else "Sudden brake!"
+            run.incident = (text, t + 3.0)
+            if s.incident_auto and run.save_at is None:
+                run.save_at = (t + s.incident_after_s, hit[0], hit[1])
+            run.events.append({"t": round(t, 2), "level": "danger", "text": text})
+        if run.incident is not None and t <= run.incident[1]:
+            return run.incident[0]
+        return None
+
+    @staticmethod
+    def _save_incident(rt, run: _Run) -> None:
+        """Save the found sudden brake / crash with the video's pictures (times moved to now)."""
+        _, cause, detail = run.save_at
+        run.save_at = None
+        recorder = getattr(rt, "recorder", None)
+        if recorder is None or not run.rec:
+            return
+        shift = time.time() - run.rec[-1][0]
+        recorder.save_given(cause, {"front": [(vt + shift, j) for vt, j in run.rec]}, dict(detail, video=True))
 
     def _read_board(self, rt, run: _Run, img, dets, t: float, w: int, h: int):
         """Sign boards on the front camera, like live (app/core/ocr.py): read ocr_fps times per second

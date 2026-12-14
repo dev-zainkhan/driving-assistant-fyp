@@ -129,6 +129,26 @@ class IncidentRecorder:
         self._publish(msg)
         return status != "dropped"
 
+    def save_given(self, cause: str, frames: dict, detail: dict | None = None) -> bool:
+        """Save an incident found in a processed video, from its own pictures ({camera: [(time s,
+        jpeg)]}, wall-clock times) instead of the live buffer. Any thread. False if dropped."""
+        frames = {p: f for p, f in frames.items() if f}
+        if not frames:
+            return False
+        now = max(buf[-1][0] for buf in frames.values())
+        job = (cause, now, frames, [], detail)
+        with self._lock:
+            if not self._busy:
+                self._busy = True
+                threading.Thread(target=self._writer, args=(job,), name="incident-writer", daemon=True).start()
+            elif self._pending is None:
+                self._pending = job
+            else:
+                log.warning("%s from a processed video dropped, save in progress", cause)
+                return False
+        log.info("%s from a processed video: saving %d pictures", cause, sum(len(b) for b in frames.values()))
+        return True
+
     def _publish(self, msg: dict) -> None:
         """Send an incident message to the apps from the writer thread."""
         if self.rt.loop is not None:

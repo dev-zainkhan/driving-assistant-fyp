@@ -241,6 +241,8 @@ class IncidentDetector:
         self._flat_t = -1e9
         self._decel: deque = deque()  # (t, m/s2 along the car) from the accelerometer
         self._gps: deque = deque()  # (t, m/s) GPS speeds
+        self._cut_speeds: deque = deque()  # (t, m/s) raw road speeds for the crash rule
+        self._crash: tuple[float, float, list] | None = None  # (cut time, speed before, speeds after)
 
     def note_flat(self, t: float) -> None:
         """A pothole or speed breaker is right in front of / under the car now."""
@@ -254,16 +256,25 @@ class IncidentDetector:
         """Check one movement reading for a sudden brake or a hard jolt."""
         if m is None:
             return None
-        if m.cut:
-            flat_t = self._flat_t
-            self.reset()
-            self._flat_t = flat_t
-            return None
         s = self.settings
+        if m.cut:
+            flat_t, crash = self._flat_t, self._crash
+            if crash is None and s.cut_brake:
+                before = self._cut_before(m.t, s)
+                if before is not None:
+                    crash = (m.t, before, [])
+            self.reset()
+            self._flat_t, self._crash = flat_t, crash
+            return None
         t = m.t
         out = self._jolt(m, s)
+        crash = self._after_cut(m, s) if self._crash is not None else None
+        if s.cut_brake and m.speed is not None and m.points >= s.cut_brake_min_points:
+            self._cut_speeds.append((t, m.speed))
+            while self._cut_speeds and t - self._cut_speeds[0][0] > s.cut_brake_window_s:
+                self._cut_speeds.popleft()
         brake = self._brake(m, s) if s.brake_auto else None  # off until phase B (see Settings)
-        out = out or brake
+        out = out or crash or brake
         if out is not None:
             if not self._cooled(out[0], t):
                 return None
@@ -415,6 +426,30 @@ class IncidentDetector:
             self._brake_since = None
         return None
 
+    def _cut_before(self, t: float, s) -> float | None:
+        """Our speed (m/s) just before a cut, if we were clearly moving (else None)."""
+        vals = [v for ti, v in self._cut_speeds if t - ti <= s.cut_brake_window_s]
+        if len(vals) < 3:
+            return None
+        v = float(np.median(vals))
+        return v if v * 3.6 >= s.cut_brake_min_speed_kmh else None
+
+    def _after_cut(self, m: Motion, s) -> tuple[str, dict] | None:
+        """After a cut while moving: a crash (reported as sudden_brake) if the speed is now near 0."""
+        t0, before, after = self._crash
+        if m.speed is not None and m.points >= s.cut_brake_min_points:
+            after.append(m.speed)
+        if m.t - t0 < s.brake_confirm_s or len(after) < 3:
+            if m.t - t0 > s.cut_brake_wait_s:
+                self._crash = None
+            return None
+        self._crash = None
+        v = float(np.median(after))
+        if v <= s.cut_brake_stop_ratio * before:
+            return "sudden_brake", {"speed_before_kmh": round(before * 3.6), "speed_after_kmh": round(max(v, 0) * 3.6),
+                                    "source": "crash"}
+        return None
+
     def _confirm(self, t: float, v: float, s) -> tuple[str, dict] | None:
         """Keep a possible brake only if the speed stays down (a misreading jumps back)."""
         t0, before, decel, after = self._pending
@@ -503,7 +538,7 @@ class MotionWorker(threading.Thread):
         t0 = time.perf_counter()
         det = self.detector
         det.settings = s
-        every_n = s.motion_every_n if s.brake_auto else 0  # the speed is only needed for sudden brakes
+        every_n = s.motion_every_n if (s.brake_auto or s.cut_brake) else 0  # the speed is only needed for brakes
         m = self.estimator.update(grey, t, self._horizon(), s.camera_height_m, s.hfov_deg, s.motion_cut_response,
                                   road_grid, every_n)
         self.last_motion = m  # for tests and debugging

@@ -246,7 +246,7 @@ def test_no_optical_flow_while_brakes_are_off():
     from app.core.incidents import MotionWorker
 
     for on in (False, True):
-        w = MotionWorker(lambda: Settings(brake_auto=on, motion_every_n=1), lambda c, d: None, lambda: HORIZON)
+        w = MotionWorker(lambda: Settings(brake_auto=on, cut_brake=on, motion_every_n=1), lambda c, d: None, lambda: HORIZON)
         speeds = []
         for i in range(6):
             w.handle(ground(12 * i * 0.05), i * 0.05)

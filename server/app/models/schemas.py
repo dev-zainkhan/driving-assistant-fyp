@@ -271,6 +271,14 @@ class Settings(BaseModel):
     brake_max_decel_mps2: float = 12.0  # faster "slowing" is a measuring error (no car brakes that hard)
     brake_confirm_s: float = 1.0  # the speed must stay down this long (a misreading jumps back)
     motion_min_points: int = 25  # speed readings from fewer road points are ignored
+    # Crash as a sudden brake (2026-12-14): moving at brake_min_speed_kmh or more, the whole picture
+    # suddenly changes (a "cut": the camera is thrown about) and right after it the speed is near 0.
+    cut_brake: bool = True
+    cut_brake_min_points: int = 12  # road points a speed reading needs for this rule (it is less strict)
+    cut_brake_min_speed_kmh: float = 1.0  # moving at least this fast before the cut (the video speed can read low)
+    cut_brake_window_s: float = 3.0  # the speed before the cut is the median of this many seconds
+    cut_brake_stop_ratio: float = 0.3  # after the cut the speed must fall below this share of the speed before
+    cut_brake_wait_s: float = 3.0  # give up if no clear speed is read within this time after the cut
     brake_min_speed_kmh: float = 15.0
     brake_drop_ratio: float = 0.25  # the speed must fall by this share
     jolt_shift: float = 0.04  # the picture jumps by this share of its height in one step
