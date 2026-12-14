@@ -167,7 +167,6 @@ class _LiveViewState extends State<LiveView> {
                 focusY: roadFocus(s, p),
                 night: night,
                 zones: _zonesFor(p),
-                showRoad: s?['show_road'] != false,
                 allCameras: s?['show_all_cameras'] == true,
                 video: _videoFor(client, p),
                 extra: p == 'front' && info != null ? _SignBanner(info) : null,

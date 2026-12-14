@@ -45,20 +45,20 @@ class Replay:
         x1, y1, x2, y2 = box
         return [round(ox + x1 * sx, 4), round(oy + y1 * sy, 4), round(ox + x2 * sx, 4), round(oy + y2 * sy, 4)]
 
-    def at(self, t: float) -> tuple[list[dict], dict, list | None]:
-        """Objects (protocol `overlay` format), warning and road at video time t. Boxes move
+    def at(self, t: float) -> tuple[list[dict], dict]:
+        """Objects (protocol `overlay` format) and warning at video time t. Boxes move
         smoothly between two checked pictures when the same object is in both."""
         times = [f["t"] for f in self.frames]  # small lists (10 per second of video): fine
         i = bisect.bisect_right(times, t + 1e-6) - 1
         if i < 0:
-            return [], {"level": "none", "codes": [], "text": ""}, None
+            return [], {"level": "none", "codes": [], "text": ""}
         a = self.frames[i]
         b = self.frames[i + 1] if i + 1 < len(self.frames) else None
         step = (b["t"] - a["t"]) if b else 0.1
         warning = a.get("warning") or {}
         warning = {"level": warning.get("level", "none"), "codes": list(warning.get("codes", [])), "text": warning.get("text", "")}
         if t - a["t"] > step * 2.5:  # past the checked part
-            return [], warning, None
+            return [], warning
         k = min(1.0, max(0.0, (t - a["t"]) / step)) if b else 0.0
         nxt = {o["id"]: o for o in (b["objects"] if b else [])}
         objects = []
@@ -80,8 +80,4 @@ class Replay:
                 "text": o.get("text"),  # sign boards: what was read
                 "near": o.get("near"),
             })
-        road = a.get("road")
-        if road:
-            ox, oy, sx, sy = self.transform
-            road = [[[round(ox + x * sx, 4), round(oy + y * sy, 4)] for x, y in poly] for poly in road]
-        return objects, warning, road
+        return objects, warning

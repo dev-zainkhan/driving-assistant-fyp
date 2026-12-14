@@ -44,16 +44,11 @@ def clock(t: float) -> str:
 
 
 def draw(img: np.ndarray, frame: dict | None, t: float) -> np.ndarray:
-    """Boxes (red when near), the road area, the warning banner and the time, on one picture."""
+    """Boxes (red when near), the warning banner and the time, on one picture (no road area: the team
+    did not want the coloured road shape, 2026-12-14)."""
     h, w = img.shape[:2]
     if frame is None:
         return img
-    if frame.get("road"):
-        layer = img.copy()
-        for poly in frame["road"]:
-            pts = np.array([[x * w, y * h] for x, y in poly], np.int32)
-            cv2.fillPoly(layer, [pts], (246, 130, 59))
-        img = cv2.addWeighted(layer, 0.2, img, 0.8, 0)
     rank = {"none": 0, "info": 1, "caution": 2, "danger": 3}
     scale = max(0.45, min(w, h) / 600)
     for o in sorted(frame["objects"], key=lambda o: rank.get(o["level"], 0)):

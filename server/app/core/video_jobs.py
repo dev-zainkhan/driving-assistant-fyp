@@ -41,7 +41,7 @@ log = logging.getLogger("da.video_jobs")
 DEFAULT_CAMERA = "front"  # a video whose camera is not given and not in its name
 FRAMES_PER_STEP = 4  # checked pictures per call, so live cameras never wait long
 MIN_SHOWN = 3  # an object counts in the summary once it was shown in this many checked pictures
-RESULT_VERSION = 6  # 4-6: sign boards are read on the front camera, up to 6 lines (2026-12-13). bump when the result format or the processing changes (old results are redone)
+RESULT_VERSION = 7  # 4-6: sign boards are read on the front camera, up to 6 lines (2026-12-13); 7: no road area in the results (2026-12-14). bump when the result format or the processing changes (old results are redone)
 CAMERA_IN_NAME = re.compile(r"(?:^|[_\-\s.])(front|back|left|right)(?=[_\-\s.]|$)", re.IGNORECASE)
 
 
@@ -350,7 +350,6 @@ class VideoJobs:
             "board": {"text": board_now[0].text, "say": board_now[1]} if board_now is not None else None,
             "objects": objects,
             "warning": {"level": st.level, "codes": list(st.codes), "text": st.text},
-            "road": road.polygons if road is not None else None,
         })
         # A new line only when a warning starts or its level changes (not when only the distance does).
         if changed and st.level != "none":

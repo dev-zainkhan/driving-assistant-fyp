@@ -93,24 +93,19 @@ void main() {
     expect(clampToStep(3.3, 1, 8, 0.5), 3.5);
   });
 
-  test('phase 3: overlay road, light colour, sign labels', () {
+  test('phase 3: light colour and sign labels', () {
     final o = CameraOverlay.fromJson({
       'camera': 'front',
-      'road': [
-        [[0.1, 0.9], [0.5, 0.5], [0.9, 0.9]],
-      ],
       'objects': [
         {'cls': 'traffic light', 'box': [0, 0, .1, .2], 'level': 'danger', 'state': 'red'},
         {'cls': 'sign board', 'box': [0, 0, .1, .2], 'level': 'info', 'text': 'Model Town'},
         {'cls': 'road sign', 'box': [0, 0, .1, .2], 'level': 'info', 'label': 'Speed limit 40'},
       ],
     });
-    expect(o.road.single.length, 3);
     expect(o.objects[0].state, 'red');
     expect(labelFor(o.objects[0]), 'Red light');
     expect(labelFor(o.objects[1]), 'Model Town');
     expect(labelFor(o.objects[2]), 'Speed limit 40');
-    expect(CameraOverlay.fromJson({'camera': 'back', 'road': null, 'objects': []}).road, isEmpty);
   });
 
   test('phase 3: front banner and voice groups', () {

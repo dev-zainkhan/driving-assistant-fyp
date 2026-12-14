@@ -131,12 +131,12 @@ export function StatusScreen({ da, go }) {
     serverOk === null
       ? "Checking…"
       : !serverOk
-      ? "Not reachable"
-      : health?.detector !== "ready"
-      ? `Model ${health?.detector}`
-      : health?.power?.on_battery
-      ? "Model loaded · on battery, plug in the charger"
-      : "Model loaded";
+        ? "Not reachable"
+        : health?.detector !== "ready"
+          ? `Model ${health?.detector}`
+          : health?.power?.on_battery
+            ? "Model loaded · on battery, plug in the charger"
+            : "Model loaded";
   return (
     <Page
       title="System status"

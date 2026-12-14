@@ -160,20 +160,15 @@ InfoBanner? roadInfoBanner(CameraWarning? front) {
 
 /// The boxes and warning of one picture (`overlay` message).
 class CameraOverlay {
-  CameraOverlay(this.camera, this.objects, [this.road = const []]);
+  CameraOverlay(this.camera, this.objects);
   final String camera;
   final List<DetectedObject> objects;
-  final List<List<List<double>>> road; // road area polygons from the road model, [[x, y], ...] in 0..1
 
   static CameraOverlay fromJson(Map<String, dynamic> m) => CameraOverlay(
         m['camera'] as String,
         ((m['objects'] as List?) ?? const [])
             .map((o) => DetectedObject.fromJson(o as Map<String, dynamic>))
             .toList(),
-        [
-          for (final poly in (m['road'] as List?) ?? const [])
-            [for (final p in poly as List) [for (final v in p as List) (v as num).toDouble()]],
-        ],
       );
 }
 

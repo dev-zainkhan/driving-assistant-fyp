@@ -146,7 +146,7 @@ server/
   app/core/runtime.py          shared state: cameras, pictures, warnings, playlist
   app/core/scheduler.py        the inference thread (the only owner of the models)
   app/core/detector.py         YOLOv8n + our road objects model
-  app/core/road.py, lanes.py   TwinLiteNet road area and lane lines (lane change check)
+  app/core/road.py, lanes.py   TwinLiteNet lane lines (lane change check)
   app/core/ocr.py, board_phrases.py   sign boards (EasyOCR) and the English words to say
   app/core/tracker.py, smoother.py    follow objects between pictures, move boxes smoothly
   app/core/distance.py         distance from box height (pinhole camera rule)
@@ -287,7 +287,7 @@ Levels: <code>none</code> (no box colour), <code>caution</code> (yellow), <code>
 <tr><th>Model</th><th>What it does</th><th>Where</th></tr>
 <tr><td><b>YOLOv8n (COCO)</b> <code>weights/yolov8n.pt</code></td><td>Finds cars, buses, trucks, motorcycles, bicycles, people, traffic lights and stop signs in every camera picture.</td><td>Server, GPU (CUDA) or CPU, Ultralytics</td></tr>
 <tr><td><b>Our road objects model</b> <code>weights/road_objects.pt</code></td><td>YOLOv8n fine-tuned by us on free road datasets: potholes, speed breakers and road signs (front camera).</td><td>Server</td></tr>
-<tr><td><b>TwinLiteNet</b> <code>weights/twinlitenet.pth</code></td><td>Finds the drivable road and the lane lines (front and back): only things on the road get boxes; lane change check.</td><td>Server, PyTorch</td></tr>
+<tr><td><b>TwinLiteNet</b> <code>weights/twinlitenet.pth</code></td><td>Finds the lane lines on the front camera for the lane change check. Road filtering is off by default and no road shape is drawn (since 2026-12-14).</td><td>Server, PyTorch</td></tr>
 <tr><td><b>EasyOCR</b> (CRAFT text finder + English and Urdu readers)</td><td>Reads sign boards on the front camera.</td><td>Server, own thread; models downloaded by <code>run_server.bat</code></td></tr>
 <tr><td>Rules (no model)</td><td>Traffic light colour from the box pixels, distance by the pinhole rule, tracking, warnings, night brightening (CLAHE + gamma).</td><td>Server, OpenCV + NumPy</td></tr>
 </table></div>
@@ -336,7 +336,7 @@ so cheap phones work and every app gets the same results.</p>
 <div class="table"><table>
 <tr><th>Library</th><th>Why</th></tr>
 <tr><td>React Native 0.89, React 19</td><td>The Android app.</td></tr>
-<tr><td>react-native-svg</td><td>Drawing boxes and the road area over the pictures.</td></tr>
+<tr><td>react-native-svg</td><td>Drawing boxes over the pictures.</td></tr>
 <tr><td>react-native-tts</td><td>Speaking warnings.</td></tr>
 <tr><td>@react-native-async-storage/async-storage</td><td>Remembering the server address and setup.</td></tr>
 <tr><td>react-native-safe-area-context</td><td>Keeping the layout clear of the phone's notch and bars.</td></tr>

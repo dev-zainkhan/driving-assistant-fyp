@@ -119,7 +119,7 @@ function Connected({ server, setupDone, onSetupDone, onDisconnect }) {
       if (page === "start") return onDisconnect();
       setNav((cur) => ({ page, param, n: cur.n + 1 }));
     },
-    [onDisconnect]
+    [onDisconnect],
   );
   const { page, param, n } = nav;
 

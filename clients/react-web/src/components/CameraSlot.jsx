@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ProcessedVideo } from "./ProcessedVideo";
-import { drawImageCover, drawObjects, drawRoad, drawZone } from "@da/client";
+import { drawImageCover, drawObjects, drawZone } from "@da/client";
 import { BADGE, slotShowsVideo } from "../logic";
 import { WarningPill } from "./WarningPill";
 
@@ -35,7 +35,6 @@ const PREPARING = {
  *   night:   "on" | "off" | "auto"  (auto = on when the picture is dark, for night blindness)
  *   focusY:  height of the picture kept in view when the slot cuts off top and bottom
  *            (the road lane setting), see roadFocus() in @da/client
- *   showRoad: draw the road area the server found (overlay.road), default true
  *   demo:    { pill, objects } from demo.js, drawn on top (front slot only)
  *   allCameras: show the picture all the time (server setting show_all_cameras)
  *   video:   { state, url, progress } this camera's processed video (playlist): with a url the
@@ -56,13 +55,12 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
     zones,
     night,
     focusY: view?.focusY ?? 0.5,
-    showRoad: view?.showRoad ?? true,
     demoObjects: demo?.objectsList,
   };
   const redraw = useRef(() => {});
   useEffect(() => {
     redraw.current();
-  }, [showVideo, zones, night, view?.focusY, view?.showRoad, demo]);
+  }, [showVideo, zones, night, view?.focusY, demo]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -113,7 +111,6 @@ export function CameraSlot({ client, position, status, warning, zones, view, chi
         crop = { sx: 0, sy: 0, sw: srcW, sh: srcH }; // demo without a camera: boxes on black
       }
       // Road area found by the road model (front and back): light green, under the boxes.
-      if (s.showRoad && overlay?.road && bitmap) drawRoad(ctx, overlay.road, crop, srcW, srcH, W, H, dpr);
       for (const z of s.zones ?? []) {
         if (z.polygon) drawZone(ctx, z.polygon, crop, srcW, srcH, W, H, undefined, dpr);
       }

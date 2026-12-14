@@ -1,8 +1,8 @@
 import { labelFor } from "@da/client";
 import { useEffect, useRef, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
-import Svg, { Polygon, Rect, Text as SvgText } from "react-native-svg";
-import { FRAME_MS, jpegDataUri, slotBoxes, slotRoad } from "../frames";
+import Svg, { Rect, Text as SvgText } from "react-native-svg";
+import { FRAME_MS, jpegDataUri, slotBoxes } from "../frames";
 import { BADGE, slotShowsVideo } from "../logic";
 import { C, levelColor } from "../theme";
 import { ProcessedVideo } from "./ProcessedVideo";
@@ -48,13 +48,16 @@ export function CameraSlot({ client, position, status, warning, settings, night,
       if (f.camera !== position || !showRef.current) return;
       pending = f; // newest wins
       if (timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        last = Date.now();
-        const p = pending;
-        pending = null;
-        if (p) setUri(jpegDataUri(p.jpeg));
-      }, Math.max(0, FRAME_MS - (Date.now() - last)));
+      timer = setTimeout(
+        () => {
+          timer = null;
+          last = Date.now();
+          const p = pending;
+          pending = null;
+          if (p) setUri(jpegDataUri(p.jpeg));
+        },
+        Math.max(0, FRAME_MS - (Date.now() - last)),
+      );
     });
     const offOverlay = client.on("overlay", (o) => {
       if (o.camera === position) setOverlay(o);
@@ -78,8 +81,6 @@ export function CameraSlot({ client, position, status, warning, settings, night,
   const srcH = settings?.stream_height ?? 360;
   const visible = showVideo && uri;
   const boxes = visible ? slotBoxes(overlay?.objects, srcW, srcH, size.w, size.h, night) : [];
-  const road =
-    visible && settings?.show_road !== false ? slotRoad(overlay?.road, srcW, srcH, size.w, size.h) : [];
   const pill =
     live && showVideo && (warning.level === "danger" || warning.level === "caution") ? warning : null;
   const side = position === "left" || position === "right";
@@ -107,15 +108,6 @@ export function CameraSlot({ client, position, status, warning, settings, night,
       ) : null}
       {visible && !playsFile ? (
         <Svg style={StyleSheet.absoluteFill} width={size.w} height={size.h}>
-          {road.map((pts, i) => (
-            <Polygon
-              key={`r${i}`}
-              points={pts}
-              fill="rgba(34,197,94,0.22)"
-              stroke="rgba(34,197,94,0.85)"
-              strokeWidth={2}
-            />
-          ))}
           {boxes.map((b) => (
             <Rect
               key={b.key}

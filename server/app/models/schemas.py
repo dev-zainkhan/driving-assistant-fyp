@@ -169,10 +169,11 @@ class Settings(BaseModel):
     road_above_horizon: float = 0.04
     # Automatic road area (app/core/road.py): a road model marks the drivable road on the
     # front and back cameras; only vehicles on it get boxes and warnings. When it is off or
-    # has no fresh result, the Lane setup area above is used.
-    road_auto: bool = True
+    # has no fresh result, the default lane area above is used. Off by default since 2026-12-14 (the
+    # team saw real objects hidden by it); the road model then only finds lane lines for the lane check.
+    road_auto: bool = False
     # Off: every detected object gets a box and can warn, on the road or not (no road check at all).
-    road_filter: bool = True
+    road_filter: bool = False
     road_fps: float = 4  # road model runs per second, per camera (the road changes slowly)
     road_max_age_s: float = 2.0  # an older road result is not used
     road_check_side: float = 0.03  # look this far left/right of a vehicle's bottom-centre
@@ -181,7 +182,6 @@ class Settings(BaseModel):
     people_road_below: float = 0.02
     road_min_area: float = 0.01  # road pieces smaller than this share of the picture are ignored
     road_min_found: float = 0.04  # less road than this share of the picture: use Lane setup instead
-    show_road: bool = True  # apps draw the road area as a light green shape
     # Lane change check (app/core/lanes.py, 2026-12-10): the road model's lane lines in the front
     # picture say when the car moves into the left or right lane; that side's camera and the back
     # camera are then checked. Starting values from one dashcam video: check on real roads.

@@ -496,7 +496,7 @@ class Runtime:
     def replay_overlay(self, position: str, seq: int, video_t: float) -> dict:
         """The overlay of a replayed camera at video time t; also updates its warning state."""
         rp = self.replays[position]
-        objects, warning, road = rp.at(video_t)
+        objects, warning = rp.at(video_t)
         pl = self.pipelines[position]
         with pl.lock:
             st = pl.engine.state
@@ -505,10 +505,8 @@ class Runtime:
                 pl.engine.state = CameraWarning(warning["level"], warning["codes"], warning["text"], time.time())
         if changed:
             self._publish_warning_state()
-        if not self.settings.show_road:
-            road = None
         return {"type": "overlay", "camera": position, "seq": seq, "det_seq": seq, "objects": objects,
-                "warning": warning, "road": road}
+                "warning": warning}
 
     # ---------------- display path (event loop) ----------------
     def ingest(self, position: str, seq: int, capture_ts_ms: float, jpeg: bytes, video_t: float | None = None) -> None:
@@ -528,7 +526,7 @@ class Runtime:
                 # Never drop the camera because of a bad track: send the picture without boxes.
                 log.exception("overlay for %s failed; sending the frame without boxes", position)
                 overlay = {"type": "overlay", "camera": position, "seq": seq, "det_seq": None, "objects": [],
-                           "warning": {"level": "none", "codes": [], "text": ""}, "road": None}
+                           "warning": {"level": "none", "codes": [], "text": ""}}
             self.broadcaster.publish_frame(position, frame, overlay)
 
     def overlay(self, position: str, seq: int, T: float) -> dict:
@@ -572,14 +570,13 @@ class Runtime:
             st = pl.engine.state
             warning = {"level": st.level, "codes": list(st.codes), "text": st.text}
             det_seq = pl.det_seq
-            road_polys = road.polygons if road is not None else None
         b = self.board
         if position == "front" and b is not None and now - b.t <= s.board_show_s:
             objects.append({"track_id": -1, "cls": "sign board", "conf": b.conf, "box": list(b.box),
                             "predicted": False, "zone": zone_name(b.box), "distance_m": None, "level": "info",
                             "state": None, "text": b.text})
         return {"type": "overlay", "camera": position, "seq": seq, "det_seq": det_seq, "objects": objects,
-                "warning": warning, "road": road_polys}
+                "warning": warning}
 
     # ---------------- detection path (inference thread) ----------------
     def process_detections(self, position: str, frame: StoredFrame, dets, w: int, h: int, infer_ms: float) -> None:

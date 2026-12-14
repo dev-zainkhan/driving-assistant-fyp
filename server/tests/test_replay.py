@@ -61,13 +61,13 @@ def test_replay_gives_saved_boxes_by_video_time():
     result = {"name": "x.mp4", "width": 640, "height": 360, "frames": [
         {"t": 0.0, "objects": [{"id": 1, "cls": "car", "conf": 0.9, "box": [0.1, 0.1, 0.3, 0.3], "distance_m": 8.0,
                                "level": "danger", "state": None, "label": None, "near": True}],
-         "warning": {"level": "danger", "codes": ["VEHICLE_BEHIND"], "text": "Car behind, 8 m"}, "road": None},
+         "warning": {"level": "danger", "codes": ["VEHICLE_BEHIND"], "text": "Car behind, 8 m"}},
         {"t": 0.1, "objects": [{"id": 1, "cls": "car", "conf": 0.9, "box": [0.2, 0.1, 0.4, 0.3], "distance_m": 7.5,
                                 "level": "danger", "state": None, "label": None, "near": True}],
-         "warning": {"level": "danger", "codes": ["VEHICLE_BEHIND"], "text": "Car behind, 8 m"}, "road": None},
+         "warning": {"level": "danger", "codes": ["VEHICLE_BEHIND"], "text": "Car behind, 8 m"}},
     ]}
     rp = Replay.from_result("back", "j1", result, 640, 360)
-    objects, warning, road = rp.at(0.05)
+    objects, warning = rp.at(0.05)
     assert warning["text"] == "Car behind, 8 m" and warning["codes"] == ["VEHICLE_BEHIND"]
     assert len(objects) == 1 and objects[0]["near"] is True and abs(objects[0]["box"][0] - 0.15) < 1e-6
     assert rp.at(5.0)[0] == []  # past the checked part: no boxes

@@ -45,16 +45,3 @@ export function slotBoxes(objects, srcW, srcH, dstW, dstH, thick = false) {
     });
   return out;
 }
-
-/** Road polygons (0..1) as SVG "x,y x,y ..." strings in slot pixels. */
-export function slotRoad(polygons, srcW, srcH, dstW, dstH) {
-  if (!polygons?.length || !dstW || !dstH) return [];
-  const crop = coverCrop(srcW, srcH, dstW, dstH, 0.5);
-  const kx = dstW / crop.sw;
-  const ky = dstH / crop.sh;
-  return polygons.map((poly) =>
-    poly
-      .map(([x, y]) => `${((x * srcW - crop.sx) * kx).toFixed(1)},${((y * srcH - crop.sy) * ky).toFixed(1)}`)
-      .join(" ")
-  );
-}

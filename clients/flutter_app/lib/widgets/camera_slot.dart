@@ -31,8 +31,6 @@ class SlotPicture {
   ui.Image? image;
   List<DetectedObject> objects = const [];
   List<List<double>> zones = const [];
-  List<List<List<double>>> road = const [];
-  bool showRoad = true;
   final repaint = ValueNotifier<int>(0);
   void changed() => repaint.value++;
 }
@@ -48,7 +46,6 @@ class CameraSlot extends StatefulWidget {
     required this.focusY,
     required this.night,
     this.zones = const [],
-    this.showRoad = true,
     this.allCameras = false,
     this.video,
     this.extra,
@@ -61,7 +58,6 @@ class CameraSlot extends StatefulWidget {
   final double focusY;
   final bool night;
   final List<List<double>> zones; // lane polygons to outline (debug view), flattened [x,y,x,y...]
-  final bool showRoad; // draw the road area found by the road model (settings.show_road)
   final bool allCameras; // show the picture all the time (settings.show_all_cameras)
   final Map<String, dynamic>? video; // this camera's processed video {state, url, progress} (playlist)
   final Widget? extra; // e.g. the red light / sign board banner on the front slot
@@ -81,7 +77,6 @@ class _CameraSlotState extends State<CameraSlot> {
   @override
   void initState() {
     super.initState();
-    _pic.showRoad = widget.showRoad;
     _frameSub = widget.client.frames.where((f) => f.camera == widget.position).listen((f) {
       if (_decoding) {
         _waiting = f.jpeg;
@@ -91,7 +86,6 @@ class _CameraSlotState extends State<CameraSlot> {
     });
     _overlaySub = widget.client.overlays.where((o) => o.camera == widget.position).listen((o) {
       _pic.objects = o.objects;
-      _pic.road = o.road;
       _pic.changed();
     });
   }
@@ -127,10 +121,8 @@ class _CameraSlotState extends State<CameraSlot> {
       _pic.image?.dispose();
       _pic.image = null;
       _pic.objects = const [];
-      _pic.road = const [];
     }
     _pic.zones = widget.zones;
-    _pic.showRoad = widget.showRoad;
     _pic.changed();
   }
 
@@ -211,7 +203,7 @@ class _Badge extends StatelessWidget {
   }
 }
 
-/// Draws the picture (cover), road area and boxes.
+/// Draws the picture (cover) and boxes.
 class _SlotPainter extends CustomPainter {
   _SlotPainter(this.pic, this.focusY, this.night) : super(repaint: pic.repaint);
   final SlotPicture pic;
@@ -238,29 +230,6 @@ class _SlotPainter extends CustomPainter {
 
     final kx = size.width / crop.width, ky = size.height / crop.height;
     Offset map(double x, double y) => Offset((x * srcW - crop.left) * kx, (y * srcH - crop.top) * ky);
-
-    if (pic.showRoad && pic.road.isNotEmpty) {
-      // The road area: light green with a green edge, through the same crop as the picture.
-      final path = Path()..fillType = PathFillType.evenOdd;
-      for (final poly in pic.road) {
-        if (poly.length < 3) continue;
-        final first = map(poly[0][0], poly[0][1]);
-        path.moveTo(first.dx, first.dy);
-        for (final p in poly.skip(1)) {
-          final q = map(p[0], p[1]);
-          path.lineTo(q.dx, q.dy);
-        }
-        path.close();
-      }
-      canvas.drawPath(path, Paint()..color = const Color(0x3822C55E));
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = const Color(0xD922C55E)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
-      );
-    }
 
     for (final z in pic.zones) {
       if (z.length < 6) continue;

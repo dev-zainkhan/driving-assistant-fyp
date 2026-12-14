@@ -43,7 +43,7 @@ describe("voice", () => {
 
   it("ignores yellow warnings", () => {
     expect(
-      nextAnnouncement(newVoiceState(), { left: w("caution", ["VEHICLE_LEFT"], "Car on left") }, settings, 0)
+      nextAnnouncement(newVoiceState(), { left: w("caution", ["VEHICLE_LEFT"], "Car on left") }, settings, 0),
     ).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe("traffic lights and stop signs", () => {
       text: "Road sign",
     });
     expect(roadInfoBanner({ codes: ["ROAD_SIGN", "SPEED_BREAKER"], text: "Speed limit 40" }).text).toBe(
-      "Speed breaker ahead"
+      "Speed breaker ahead",
     );
     expect(roadInfoBanner({ codes: ["SPEED_BREAKER"], text: "Speed breaker, 14 m" }).text).toBe("14 m ahead");
     expect(groupOfCode2("POTHOLE")).toBe("potholes");
@@ -146,15 +146,15 @@ describe("lane change check", () => {
         level: "danger",
         codes: ["LANE_LEFT", "VEHICLE_AHEAD"],
         text: "Car on left, stay in lane",
-      })
+      }),
     ).toEqual({ kind: "red", title: "Car on left, stay in lane", text: "\u2190 Moving into the left lane" });
     expect(
       roadInfoBanner({ level: "info", codes: ["LANE_RIGHT"], text: "Moving into right lane, right is clear" })
-        .kind
+        .kind,
     ).toBe("blue");
     // not the most important warning: the usual banner rules
     expect(
-      roadInfoBanner({ level: "danger", codes: ["RED_LIGHT", "LANE_LEFT"], text: "Red light, stop" }).title
+      roadInfoBanner({ level: "danger", codes: ["RED_LIGHT", "LANE_LEFT"], text: "Red light, stop" }).title,
     ).toBe("Red light · Stop");
   });
 

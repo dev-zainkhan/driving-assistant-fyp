@@ -532,15 +532,6 @@ function draw() {
   const ox = (cw - w) / 2;
   const oy = (ch - h) / 2;
   const { objects, frame } = objectsAt(v.currentTime);
-  if (frame?.road) {
-    ctx.fillStyle = "rgba(59,130,246,0.18)";
-    for (const poly of frame.road) {
-      ctx.beginPath();
-      poly.forEach(([x, y], j) => (j ? ctx.lineTo(ox + x * w, oy + y * h) : ctx.moveTo(ox + x * w, oy + y * h)));
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
   const order = { none: 0, info: 1, caution: 2, danger: 3 };
   ctx.font = "bold 13px system-ui, sans-serif";
   ctx.textBaseline = "bottom";

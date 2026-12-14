@@ -30,7 +30,7 @@ def test_flat_ground_distance():
 
 
 def run(cls, distance=None, label=None, real_h=None, bottom=0.8, cx=0.5, camera="front"):
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     tr, en = CameraTracker(s), WarningEngine(camera, s)
     for i in range(4):
         t = time.time()

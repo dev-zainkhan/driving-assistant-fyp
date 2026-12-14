@@ -166,7 +166,6 @@ ADVANCED: dict[str, tuple[str, str]] = {
     "people_road_below": ("", "People: ...or this far below their feet"),
     "road_min_area": ("", "Road pieces smaller than this share of the picture are ignored"),
     "road_min_found": ("", "If the model finds less road than this share of the picture, Lane setup is used"),
-    "show_road": ("yes/no", "Show the road area as a light green shape on the live view"),
     "road_info_min_conf": ("", "Traffic lights and stop signs need at least this confidence (0 to 1)"),
     "night_enhance": ("yes/no", "Brighten dark pictures before the AI looks at them (night vision)"),
     "night_dark_level": ("", "A picture darker than this (average 0 to 255) is brightened"),
@@ -286,7 +285,6 @@ ADVANCED_UI: dict[str, tuple[str, str, float, float, float]] = {
     "road_above_horizon": ("Road area", "Road area above horizon", 0, 0.3, 0.01),
     "road_filter": ("Road area", "Only show objects on the road", 0, 1, 1),
     "road_auto": ("Road area", "Find the road automatically", 0, 1, 1),
-    "show_road": ("Road area", "Show the road area", 0, 1, 1),
     "road_fps": ("Road area", "Road model runs per second", 1, 10, 1),
     "road_max_age_s": ("Road area", "Use a road result for up to", 0.5, 10, 0.5),
     "road_check_side": ("Road area", "Road check: left/right of a car", 0, 0.1, 0.01),
@@ -480,6 +478,10 @@ class Database:
             con.execute("UPDATE advanced_settings SET value = 25 WHERE name = 'board_repeat_s' AND value = 20")
             # 2026-12-13: boards are read from the top 90% (was 70%: the lower lines were cut off).
             con.execute("UPDATE advanced_settings SET value = 0.9 WHERE name = 'ocr_top' AND value = 0.7")
+            # 2026-12-14: no green road shape any more, and no road filtering by default (the old
+            # default "on" is moved to the new "off").
+            con.execute("DELETE FROM advanced_settings WHERE name = 'show_road'")
+            con.execute("UPDATE advanced_settings SET value = 0 WHERE name IN ('road_auto', 'road_filter') AND value = 1")
 
     # ---------------- settings: Settings -> rows ----------------
     def _write(self, con: sqlite3.Connection, s: Settings, overwrite: bool) -> None:

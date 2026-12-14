@@ -36,11 +36,6 @@ export const POSITIONS = ["front", "left", "right", "back"];
  */
 
 /**
- * Road area found by the road model (front and back cameras): polygons of [x, y] points, 0..1.
- * @typedef {[number, number][][]} RoadPolygons
- */
-
-/**
  * @typedef {object} WarningInfo
  * @property {Level} level
  * @property {string[]} codes  e.g. ["PERSON_AHEAD"]
@@ -150,8 +145,7 @@ export const POSITIONS = ["front", "left", "right", "back"];
  * @typedef {{type: "welcome", protocol: number, server_version: string,
  *   cameras: {position: Position, status: CameraStatus}[], settings: Settings}} WelcomeMsg
  * @typedef {{type: "overlay", camera: Position, seq: number, det_seq: number | null,
- *   objects: OverlayObject[], warning: WarningInfo, road?: RoadPolygons | null}} OverlayMsg
- *   road: the drivable road area (front/back) when the road model has a fresh result, else null
+ *   objects: OverlayObject[], warning: WarningInfo}} OverlayMsg
  * @typedef {{type: "warning_state", ts: number, cameras: Record<Position, CameraWarning>}} WarningStateMsg
  * @typedef {{type: "camera_status", position: Position, status: CameraStatus}} CameraStatusMsg
  * @typedef {{type: "stats", cameras: Record<Position, CameraStats>, gpu: string, detector?: string}} StatsMsg

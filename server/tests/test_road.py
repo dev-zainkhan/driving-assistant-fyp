@@ -53,7 +53,7 @@ def test_contains_looks_just_below_the_vehicle():
 
 
 def test_on_road_uses_the_mask_when_fresh_else_the_lane():
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     now = time.time()
     road = lower_half_road(now)
     off_road = (0.05, 0.6, 0.2, 0.95)  # left edge: inside the hand-made road area, not on the model's road
@@ -65,13 +65,13 @@ def test_on_road_uses_the_mask_when_fresh_else_the_lane():
 
 
 def test_side_cameras_ignore_the_road_model():
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     now = time.time()
     assert on_road(s, "left", (0.05, 0.6, 0.2, 0.95), lower_half_road(now), now)
 
 
 def run_engine(cx, road, cls="car", real_h=1.5, distance=6):
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     tr, en = CameraTracker(s), WarningEngine("front", s)
     en.road = road
     level = "none"
@@ -97,7 +97,7 @@ def test_people_on_the_model_road_warn_and_people_beside_it_do_not():
 
 def test_person_ahead_above_the_lane_area_warns_with_the_road_model():
     """Clean test hezx (1) / wr0x (7): feet at y 0.70, just above the Lane setup area (top 0.725)."""
-    s = Settings(hfov_deg=70)  # the dashcam of this picture (5.9 m ahead)
+    s = Settings(road_auto=True, road_filter=True, hfov_deg=70)  # the dashcam of this picture (5.9 m ahead)
     s.zones["front_people"].polygon = [(0.244, 1.0), (0.816, 1.0), (0.576, 0.725), (0.484, 0.725)]
     g = np.zeros((GRID_H, GRID_W), bool)
     g[int(0.45 * GRID_H) :, int(0.2 * GRID_W) : int(0.8 * GRID_W)] = True
@@ -117,7 +117,7 @@ def test_person_ahead_above_the_lane_area_warns_with_the_road_model():
 
 
 def test_people_window_is_smaller_than_for_cars():
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     road = lower_half_road()
     feet_left_of_road = (0.26, 0.5, 0.30, 0.8)  # feet at x 0.28, just left of the road edge (x 0.3)
     assert on_road(s, "front", feet_left_of_road, road, time.time(), "vehicles")
@@ -144,8 +144,10 @@ class FakeRoad:
         return lower_half_road(time.time())
 
 
-def test_overlay_sends_road_and_hides_off_road_cars():
-    settings = Settings(det_fps={"front": 50, "back": 10, "left": 8, "right": 8})
+def test_road_filter_hides_off_road_cars_and_sends_no_road_shape():
+    # Road filtering is off by default since 2026-12-14; when turned on it still hides parked cars.
+    # The apps get no road shape at all (the green road area was removed).
+    settings = Settings(det_fps={"front": 50, "back": 10, "left": 8, "right": 8}, road_auto=True, road_filter=True)
     app = create_app(settings=settings, enable_detector=True, detector_factory=lambda s: CarDetector())
     app.state.runtime.road_factory = lambda device: FakeRoad()
     with TestClient(app) as c:
@@ -161,17 +163,17 @@ def test_overlay_sends_road_and_hides_off_road_cars():
                     m = viewer.receive()
                     if m.get("text"):
                         j = json.loads(m["text"])
-                        if j["type"] == "overlay" and j.get("road") and j["objects"]:
+                        if j["type"] == "overlay" and j["objects"] and app.state.runtime.pipelines["front"].road:
                             found = j
                             break
-                assert found is not None, "no overlay with a road"
-                assert all(0 <= v <= 1 for poly in found["road"] for pt in poly for v in pt)
+                assert found is not None, "the road model never ran"
+                assert "road" not in found
                 xs = [(o["box"][0] + o["box"][2]) / 2 for o in found["objects"]]
                 assert xs and all(0.3 < x < 0.7 for x in xs)  # the parked car is hidden
 
 
 def test_almost_no_road_found_falls_back_to_the_lane():
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     now = time.time()
     g = np.zeros((GRID_H, GRID_W), bool)
     g[-3:, 75:85] = True  # sun glare: only a tiny piece of road found

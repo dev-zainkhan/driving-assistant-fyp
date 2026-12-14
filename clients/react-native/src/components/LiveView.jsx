@@ -48,8 +48,8 @@ export function LiveView({ da, onSettings, onOpenIncident }) {
         e.message.includes("moment ago")
           ? "Already saved a moment ago"
           : e.message.includes("in progress")
-          ? "Not saved: another save is still running"
-          : `Not saved: ${e.message}`
+            ? "Not saved: another save is still running"
+            : `Not saved: ${e.message}`,
       );
     }
   };
@@ -78,8 +78,8 @@ export function LiveView({ da, onSettings, onOpenIncident }) {
           m.status === "dropped"
             ? `${what} not saved: another save is still running`
             : m.status === "queued"
-            ? `${what} detected, will be saved after the current one`
-            : `${what} detected, saving…`
+              ? `${what} detected, will be saved after the current one`
+              : `${what} detected, saving…`,
         );
       }),
     ];
@@ -95,7 +95,7 @@ export function LiveView({ da, onSettings, onOpenIncident }) {
       clearTimeout(menuTimer.current);
       clearTimeout(toastTimer.current);
     },
-    []
+    [],
   );
   const tap = () => {
     setMenu(true);

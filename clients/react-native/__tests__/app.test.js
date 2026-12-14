@@ -5,7 +5,7 @@ import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
 import App, { BACK, ErrorBoundary } from "../App";
 import { LiveView } from "../src/components/LiveView";
-import { jpegDataUri, slotBoxes, slotRoad } from "../src/frames";
+import { jpegDataUri, slotBoxes } from "../src/frames";
 import { StartScreen, VisionTypeScreen, cleanServerAddress } from "../src/screens/SetupScreens";
 import { groupRows } from "../src/screens/TuningScreens";
 
@@ -41,24 +41,9 @@ describe("frames", () => {
       640,
       360,
       640,
-      360
+      360,
     );
     expect(boxes.map((b) => b.o.level)).toEqual(["none", "danger"]);
-    expect(
-      slotRoad(
-        [
-          [
-            [0, 1],
-            [1, 1],
-            [0.5, 0.5],
-          ],
-        ],
-        640,
-        360,
-        640,
-        360
-      )
-    ).toEqual(["0.0,360.0 640.0,360.0 320.0,180.0"]);
   });
 });
 
@@ -69,7 +54,7 @@ describe("screens' helpers", () => {
         { group: "A", name: "a" },
         { group: "B", name: "b" },
         { group: "A", name: "c" },
-      ]).map((g) => g.rows.length)
+      ]).map((g) => g.rows.length),
     ).toEqual([2, 1]);
     expect(BACK.playback).toBe("incidents");
   });
@@ -109,7 +94,7 @@ describe("server address", () => {
       root = create(
         <ErrorBoundary onReset={onReset}>
           <Boom />
-        </ErrorBoundary>
+        </ErrorBoundary>,
       );
     });
     spy.mockRestore();
@@ -128,7 +113,7 @@ describe("start screen with /camera", () => {
       root = create(<StartScreen initialServer="192.168.1.2:8000/camera/" onStart={onStart} />);
     });
     const button = root.root.findAll(
-      (n) => n.props.label === "Start Driving Assistant" && n.props.onPress
+      (n) => n.props.label === "Start Driving Assistant" && n.props.onPress,
     )[0];
     await act(async () => button.props.onPress());
     expect(open).toHaveBeenCalledWith("http://192.168.1.2:8000/camera/");

@@ -163,7 +163,7 @@ All in `GET /api/settings`, changed with `PATCH /api/settings` (every app's Sett
 | `alerts.sign_boards.announce` | Speak sign boards (off by default) |
 | `hfov_deg` (67) | Camera view across the LONG side of the picture (Samsung Galaxy A16 estimate, not measured); distance depends on it |
 | `camera_height_m`, `horizon_y.<camera>` | For pothole / speed breaker distance; measure on the mounted phones |
-| `road_filter`, `road_auto`, `show_road` | Road model on/off; on this laptop they were turned off on 2026-12-13 (user found road filtering hid real objects) |
+| `road_filter`, `road_auto` | Road filtering by the road model; **off by default since 2026-12-14** (it hid real objects). The green road shape (`show_road`, `overlay.road`) was removed from the server and all apps on 2026-12-14; the model still gives lane lines for the lane change check |
 | `ocr_top` (0.9), `ocr_fps`, `ocr_min_conf`, `ocr_min_height` | Sign board reading |
 | `replay_uploads`, `show_all_cameras`, `show_far` | Processed videos as cameras; every slot always on; boxes on far things |
 | `det_fps`, `cv_threads` (1), `torch_threads` (2) | Speed (front 15-17 checks/s on the GTX 1070 is accepted) |

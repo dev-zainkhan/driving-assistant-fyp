@@ -81,7 +81,7 @@ export function AdvancedScreen({ da, go }) {
                 format={(v) => `${v}${r.unit ? ` ${r.unit}` : ""}`}
                 onChange={(v) => save(r.name, v)}
               />
-            )
+            ),
           )}
         </Card>
       ))}

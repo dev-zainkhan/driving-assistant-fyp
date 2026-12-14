@@ -231,7 +231,7 @@ def test_orange_does_not_flicker_back_to_yellow():
 def test_road_area_hides_things_off_the_road():
     from app.core.warnings import on_road
 
-    s = Settings()
+    s = Settings(road_auto=True, road_filter=True)  # road filtering on (off by default)
     assert on_road(s, "front", (0.45, 0.6, 0.55, 0.9))  # car in our lane
     assert on_road(s, "front", (0.0, 0.7, 0.12, 0.98))  # car in the next lane, close
     assert not on_road(s, "front", (0.02, 0.3, 0.1, 0.5))  # up on a building, off to the side

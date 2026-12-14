@@ -25,33 +25,6 @@ export function boxColor(o) {
 }
 
 /**
- * Draw the road area from the road model (a light green shape with a green edge), through
- * the same cover crop as the picture so it lines up on any slot size.
- */
-export function drawRoad(ctx, polygons, crop, srcW, srcH, dstW, dstH, scale = 1) {
-  if (!polygons?.length) return;
-  const kx = dstW / crop.sw;
-  const ky = dstH / crop.sh;
-  ctx.save();
-  ctx.beginPath();
-  for (const poly of polygons) {
-    poly.forEach(([x, y], i) => {
-      const px = (x * srcW - crop.sx) * kx;
-      const py = (y * srcH - crop.sy) * ky;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-  }
-  ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
-  ctx.fill("evenodd");
-  ctx.lineWidth = 2 * scale;
-  ctx.strokeStyle = "rgba(34, 197, 94, 0.85)";
-  ctx.stroke();
-  ctx.restore();
-}
-
-/**
  * Source rectangle to draw so the image covers the destination (object-fit: cover).
  * focusY (0..1): which height of the picture to keep in the middle when the top and bottom
  * must be cut off, e.g. the road in a wide, short slot. Default 0.5 = the centre.

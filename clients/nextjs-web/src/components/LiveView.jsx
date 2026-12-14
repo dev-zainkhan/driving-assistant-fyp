@@ -186,7 +186,6 @@ export function LiveView({ da, onSettings, demo, onDemoEnd, onOpenIncident }) {
             view={{
               night,
               focusY: focusFor(p),
-              showRoad: settings?.show_road !== false,
               allCameras: settings?.show_all_cameras === true,
               video: playlist?.[p] ? { ...playlist[p], url: client.videoUrl(playlist[p].video_url) } : null,
               demo: p === "front" ? demoView : null,
